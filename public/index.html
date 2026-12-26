@@ -46,12 +46,12 @@
   <div id="drop" hidden><p>Drop to attach</p></div>
 </main>
 <dialog id="prefs"><form method="dialog"><h2>Settings</h2>
-  <label>About you and how you like answers<textarea id="about" rows="5" placeholder="For example: experimental nuclear astrophysicist. Use SI units and keV. Keep answers short."></textarea><small>Added to every chat. Stays on this Mac.</small></label>
+  <label>About you and how you like answers<textarea id="about" rows="5" placeholder="For example: I work in materials science. Use SI units. Keep answers short."></textarea><small>Added to every chat. Stays on this Mac.</small></label>
   <label>Exa search key (optional)<input id="exa" type="password" autocomplete="off" placeholder=""><small>Search works without a key, with a small free limit; it then switches to Parallel. A free key from dashboard.exa.ai raises the limit. It is stored on this Mac.</small></label>
   <div class="field"><b>Saved reading</b><div class="line"><span id="cache-use"></span><span class="gap"></span><label class="inline">Keep up to<select id="cache-gb"><option value="0">none</option><option value="5">5 GB</option><option value="12">12 GB</option><option value="25">25 GB</option><option value="50">50 GB</option></select></label><button type="button" class="btn small" id="cache-clear">Clear</button></div><small>What the models have already read, so that documents reopen at once. The oldest are removed first.</small></div>
   <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="save" id="save-prefs">Save</button></div></form></dialog>
 <dialog id="project"><form method="dialog"><h2 id="project-title"></h2>
-  <label>Name<input id="project-name" autocomplete="off" placeholder="For example: 14N(p,γ) run"></label>
+  <label>Name<input id="project-name" autocomplete="off" placeholder="For example: Paper on thin films"></label>
   <label>Instructions<textarea id="project-text" rows="4" placeholder="Anything the model should know in every chat of this project."></textarea></label>
   <div class="field"><b>Documents</b><div id="project-docs" class="picked"></div><small>Attached to each new chat in this project.</small></div>
   <label>Folder<span class="with"><input id="project-folder" autocomplete="off" spellcheck="false" placeholder="None"><button type="button" class="btn" id="project-pick">Choose…</button></span><small>The model can search and read the files in it. It cannot change them.</small></label>

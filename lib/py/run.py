@@ -12,7 +12,7 @@ class _Phys(types.SimpleNamespace):
 phys = _Phys(**PH['constants']); phys.k = phys.kB
 _U = {k: (v[0], tuple(v[1:]) + (0,) * (7 - len(v))) for k, v in PH['units'].items()}
 _ALIAS = {'µ': 'u', 'μ': 'u', 'Å': 'angstrom', '°': 'deg', '·': ' ', '*': ' ', '×': ' ', '²': '^2', '³': '^3', '⁻¹': '^-1', '⁻²': '^-2', '⁻³': '^-3', '**': '^', 'Ω': 'ohm', '−': '-'}
-_WORD = {'hours': 'h', 'hour': 'h', 'hr': 'h', 'days': 'd', 'minutes': 'min', 'seconds': 's', 'sec': 's', 'years': 'yr', 'year': 'yr', 'barns': 'b', 'degrees': 'deg', 'kelvin': 'K', 'Torr': 'torr', 'M_sun': 'Msun', 'L_sun': 'Lsun', 'amu': 'u', 'atoms': '1', 'counts': '1', 'particles': '1', 'l': 'L', 'ml': 'mL', 'weeks': 'week'}
+_WORD = {'hours': 'h', 'hour': 'h', 'hr': 'h', 'days': 'd', 'minutes': 'min', 'seconds': 's', 'sec': 's', 'years': 'yr', 'year': 'yr', 'barns': 'b', 'degrees': 'deg', 'kelvin': 'K', 'Torr': 'torr', 'M_sun': 'Msun', 'L_sun': 'Lsun', 'amu': 'u', 'inches': 'inch', 'feet': 'ft', 'miles': 'mile', 'molar': 'M', 'atoms': '1', 'counts': '1', 'particles': '1', 'l': 'L', 'ml': 'mL', 'weeks': 'week'}
 def _unit(text):
     t = str(text).strip()
     for a in sorted(_ALIAS, key=len, reverse=True): t = t.replace(a, _ALIAS[a])
@@ -28,6 +28,7 @@ def _unit(text):
         if '(' not in t: sign = 1
     return val, tuple(dim)
 _TEMP, _EN = (0, 0, 0, 0, 1, 0), (2, 1, -2, 0, 0, 0)
+_ZERO = {'degC': (1, 273.15), 'degF': (5 / 9, 459.67 * 5 / 9), 'celsius': (1, 273.15), 'fahrenheit': (5 / 9, 459.67 * 5 / 9)}
 def _split(q):
     m = re.fullmatch(r'\s*([-+]?[\d.]+(?:[eE][-+]?\d+)?)\s*(.+)', str(q)); 
     if not m: raise ValueError(f"write a quantity as '15.7 MK', got {q!r}")
@@ -36,6 +37,11 @@ _SAID = []  # a model once took meV for a large unit, distrusted the right resul
 def convert(value, unit, to=None):
     """convert(15.7, 'MK', 'K') or convert('15.7 MK', 'K')"""
     if to is None: to = unit; value, unit = _split(value)
+    deg = [_ZERO.get(str(u).replace('°', 'deg').strip()) for u in (unit, to)]
+    if any(deg):  # °C and °F do not start at zero, so a factor is not enough
+        (k, z), (m, y) = [d or (_unit(u)[0], 0) for d, u in zip(deg, (unit, to))]
+        if any(not d and _unit(u)[1] != _TEMP for d, u in zip(deg, (unit, to))): raise ValueError(f"'{unit}' and '{to}' are different kinds of quantity")
+        v = (value * k + z - y) / m; return float(f'{v:.13g}') if isinstance(v, (int, float)) else v
     (a, da), (b, db) = _unit(unit), _unit(to)
     if da != db: raise ValueError(f"'{unit}' and '{to}' are different kinds of quantity" + (". Use kT('0.2 GK') for the thermal energy of a temperature." if {da, db} == {_TEMP, _EN} else ''))
     if 'meV' in f'{unit} {to}' and not _SAID: _SAID.append(1); print('[meV is milli-electronvolt: 1 meV = 0.001 eV. This is not MeV. The converted value is right as it stands.]')

@@ -17,13 +17,13 @@
   },
   {
     "name": "search_papers",
-    "description": "Search physics papers in the user's Zotero library, INSPIRE, OpenAlex and arXiv, best match first. Returns titles, authors, journal, link and abstract.",
+    "description": "Search scientific papers of any field in the user's Zotero library, OpenAlex, INSPIRE and arXiv, best match first. Returns titles, authors, journal, link and abstract.",
     "parameters": {
       "type": "object",
       "properties": {
         "query": {
           "type": "string",
-          "description": "Key words, or INSPIRE syntax such as \"a Basilico and t CNO\""
+          "description": "Key words. For an author: \"a Curie and t radium\""
         },
         "newest": {
           "type": "boolean",
@@ -95,7 +95,7 @@
   },
   {
     "name": "run_python",
-    "description": "Run Python; np, scipy, pd and plt (matplotlib) are ready. Built-in functions that need no import, with temperatures always as text with the unit: convert(15.7,'MK','K') for any units; kT('0.2 GK') in keV; gamow('14N(p,g)15O','16 MK') gives (peak, width) in keV; E, y = gamow_curve('14N(p,g)15O', f'{T} MK') gives the curve to plot, E in keV; sommerfeld('14N(p,g)15O',E_keV) is 2*pi*eta; phys.hbarc_MeV_fm, phys.u_MeV, phys.NA …; load('file.csv') reads an attached table. Figures appear in the chat by themselves (no savefig); show(df) puts a table there, show(expr) a sympy formula. Fit with scipy: p, cov = curve_fit(f, x, y, p0, sigma=err, absolute_sigma=True). Only when the user asks for them, import sympy, lmfit, iminuit, emcee, corner, uncertainties, sklearn, statsmodels, astropy, networkx, seaborn, h5py, uproot. No network, no writing.",
+    "description": "Run Python; np, scipy, pd and plt (matplotlib) are ready. Built in, no import: convert(25, 'degC', 'K') or convert('3 mg/mL', 'kg/m3') for any units; constants in SI: phys.c, phys.h, phys.kB, phys.NA, phys.e, phys.G …; load('file.csv') reads an attached table. Figures appear in the chat by themselves (no savefig); show(df) puts a table there, show(expr) a sympy formula. Fit with scipy: p, cov = curve_fit(f, x, y, p0, sigma=err, absolute_sigma=True). Only when the user asks for them, import sympy, lmfit, iminuit, emcee, corner, uncertainties, sklearn, statsmodels, astropy, networkx, seaborn, h5py, uproot. No network, no writing.",
     "parameters": {
       "type": "object",
       "properties": {

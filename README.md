@@ -26,9 +26,9 @@ It is made for simple, frequent questions. It does not replace your analysis cod
 </table>
 
 - **Every calculation is open.** Click "Ran a calculation" to read the exact code and what it printed, and copy the data behind a plot.
-- **Units and constants are built in.** `convert`, `kT` and the Gamow window come from tested helpers, so the model need not remember formulas or constants.
+- **Units and constants are built in.** Conversions and constants (CODATA) come from tested code, so the model need not remember them. Helpers for your own field can be added as a text file; nuclear astrophysics is included as an example, and only used when your question is about it.
 - **Numbers survive a rewrite.** After shortening or translating, each number and unit is compared with the original, and you see what changed or was left out. This check uses no AI.
-- **Links are checked.** A link that no search or document returned is flagged. BibTeX comes from INSPIRE or the DOI, not from the model.
+- **Links are checked.** A link that no search or document returned is flagged. BibTeX comes from the DOI or INSPIRE, not from the model.
 - **A second opinion.** The other model reads the question, the sources and the answer, recalculates if needed, and lists problems.
 - **Answers from documents give page numbers.**
 
@@ -55,7 +55,7 @@ Code runs in a locked-down process: no network, no writing, and no reading of yo
 
 ![Two recent papers, each with a one-sentence summary and a link](docs/images/papers.png)
 
-It searches your Zotero library, INSPIRE, OpenAlex and arXiv, answers from the abstracts, and copies BibTeX. PDFs, scans, Word, Excel, notebooks, LaTeX and data files can be attached, and a folder can be searched without ever being changed. A paper that was read once opens again in about a second.
+It searches your Zotero library, OpenAlex (all fields), INSPIRE and arXiv, answers from the abstracts, and copies BibTeX. PDFs, scans, Word, Excel, notebooks, LaTeX and data files can be attached, and a folder can be searched without ever being changed. A paper that was read once opens again in about a second.
 
 ## Pictures
 
@@ -83,12 +83,12 @@ The two models fail in different ways, so they share a short system prompt and e
 | | Qwen4 35B | Muse Glimmer 30B |
 |---|---|---|
 | Weak spot | Adds remarks nobody asked for, reaches for tools, mixes up units | Reads slowly, drafts the whole text while thinking |
-| What it is told | Stop when the question is answered; when *not* to use a tool; check the size of a result; 1 meV = 0.001 eV | Tools cost time: search once, never open a page only to confirm; use the ready-made physics helpers |
+| What it is told | Stop when the question is answered; when *not* to use a tool; check the size and the prefix of a result | Tools cost time: search once, never open a page only to confirm; use the built-in functions and constants |
 | Same 21 questions, before → after | 324 → **155 s** | 872 → **545 s** |
 | A Gamow peak | 42 → **4 s** | 166 → **18 s** |
 
 - **Short and unchanging.** The prompt stays the same all day, so the engine can keep its reading of it on disk. The date and project notes go at the end of your message.
-- **Rules only when needed.** Instructions for live plots, rewriting, translating and shortening are added only when your message calls for them.
+- **Rules only when needed.** Instructions for live plots, rewriting, translating and shortening are added only when your message calls for them. So are the helpers of one field: before, a demo on any topic became one about nuclear astrophysics.
 - **Only printed numbers.** Both models may state only what their code printed, after Muse drew the right curve and then named a wrong peak from memory.
 
 The times also include the limits on thinking, the lower temperature for Qwen4 and the physics helpers, which were tuned together with the prompts. They come from one Mac and mostly single runs. All settings, tests and dead ends are in [docs/TUNING.md](docs/TUNING.md).
@@ -129,7 +129,7 @@ Chats, documents and settings are in `data/`, which Git ignores. Copy that folde
 | File | What it does |
 |---|---|
 | `profiles/<model>/` | One folder per model: settings, prompt, start script |
-| `prompts/` | What the models are told: shared instructions and rules for some tasks |
+| `prompts/` | What the models are told: shared instructions, rules for some tasks, and in `fields/` the helpers of single fields |
 | `tools/` | Descriptions of the built-in tools, and tools of your own |
 | `config.json`, `local.env` | General settings, and settings for this computer |
 | `server.mjs` | The local server |
@@ -158,7 +158,7 @@ checks the app with a stand-in engine in under a minute; no model needed.
 node tests/run.mjs
 ```
 
-asks the running model 23 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
+asks the running model 30 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
 
 ## Built with
 

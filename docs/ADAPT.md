@@ -7,6 +7,7 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | What every model is told | `prompts/system.md` |
 | What one model is told on top of that | `profiles/<model>/prompt.md` |
 | Rules added only for some tasks | `prompts/rewrite.md`, `translate.md`, `shorten.md`, `list.md`, `snippet.md` |
+| Helpers and rules for one field of research | `prompts/fields/`, see below |
 | The second opinion, the summary | `prompts/review.md`, `prompts/summary.md` |
 | What is said with a picture | `prompts/picture.md` |
 | How a tool is described, or switch one off | `tools/builtin.json` |
@@ -19,6 +20,19 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | Where files are on this computer, ports, keys | `local.env` (copy `local.env.example`) |
 
 `prompts/shorten.md` has two lines: the first is always used, the second only for texts over 20 words, with `{words}` and `{limit}` filled in. Which words in a message call for which rule is in `lib/prompts.mjs` (`RE`), for English and Italian.
+
+## Add your field
+
+The general instructions name no field of research. What only one field needs goes into a file of its own in `prompts/fields/`, and is added to a message only when its words call for it. `nuclear-astrophysics.md` is the example:
+
+```
+When: gamow, thermonuclear, kT, GK, MK, /a pattern/
+[What the model should know: functions, conventions, usual units.]
+```
+
+The first line lists the words. A word with a capital letter has to match exactly, so MK does not match mK; other words match in any case. Text between slashes is a regular expression. Files that begin with `_` are ignored. Delete the file if you do not need it.
+
+A line such as "Give concentrations in mM and temperatures in °C" is enough for many fields. Functions go into `lib/py/run.py` (Python) and `public/rich.js` (live snippets), units and constants into `public/phys.js`, which both use. Say how many functions there are: told only that some are "built in", Qwen4 spent a call looking for more.
 
 ## Add a model on llama.cpp
 
@@ -69,7 +83,7 @@ Copy `tools/_example-decay.mjs` to `tools/my-tool.mjs` and change it. It needs a
 ## Add a Python library
 
 1. Install it into the app's own Python: `python/bin/python3 -m pip install NAME`, and add it with its version to `requirements.txt`.
-2. Name it in the description of `run_python` in `tools/builtin.json`, or the models will not think of it. Keep that text short, with the physics functions first: when a list of libraries pushed them down, Qwen4 began to guess units.
+2. Name it in the description of `run_python` in `tools/builtin.json`, or the models will not think of it. Keep that text short, with the functions that matter most first: when a list of libraries pushed them down, Qwen4 began to guess units.
 
 Code cannot write files, use the network or start other programs, so a library that needs one of these will not work. A run may take 30 seconds and 2.5 GB of memory. Without matplotlib, simple charts are still drawn by the app itself.
 
