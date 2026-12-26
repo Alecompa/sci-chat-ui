@@ -3,5 +3,6 @@
   "context": 32768,
   "contextSizes": [16384, 32768, 65536],
   "savedReadingGB": 12,
-  "agentContext": 65536
+  "agentContext": 65536,
+  "pictureSize": 1024
 }

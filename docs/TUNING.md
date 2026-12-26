@@ -25,7 +25,7 @@ Only one fits in memory at a time, so the app loads one and switches when you as
 | Muse, tokens written (21 before, 22 after) | 7,839 | 5,654 |
 | Passed at the end | | 22 of 22 on both |
 
-The published version has 23 questions. Muse passed 22 of them (624 s): the miss was a correct answer that searched the web when it did not need to. Qwen4 passed all 22 of the earlier set (168 s), and then the 7 that later changes touched, including the new one.
+The first published version had 23 questions. Muse passed 22 of them (624 s): the miss was a correct answer that searched the web when it did not need to. Qwen4 passed all 22 of the earlier set (168 s), and then the 7 that later changes touched, including the new one. With picture support and a 24th question (meV to eV), Qwen4 passed 23 of 24 with pictures off; the miss was again a web search that was not needed, and it passed three repeats.
 
 Before the changes, 17 (Qwen4) and 19 (Muse) of 21 passed, but some of those failures were checks that were too strict and were corrected later. The real gain is in time and in fewer unneeded words, more than in the pass count.
 
@@ -51,7 +51,7 @@ Before the changes, 17 (Qwen4) and 19 (Muse) of 21 passed, but some of those fai
 - **A curve, not only numbers.** Asked to plot three Gamow peaks, Qwen4 rebuilt the formula, applied 2π twice and used up all its tool steps. (It did say that its plot should not be trusted.) With `gamow_curve`, which returns the points to draw, it needs one step.
 - **Python that forgives.** Usual ways of opening an attached file and older NumPy names all work, since each failed call costs a small model a full extra round.
 - **Search results that answer by themselves.** Papers are ranked by matching words and returned with nearly complete abstracts, so opening pages is rarely needed.
-- **Checks without a model.** After a rewrite, numbers and units are compared with the original. Links are compared with what the tools returned. This costs no time and catches what a prompt cannot guarantee.
+- **Checks without a model.** After a rewrite, numbers and units are compared with the original. Links are compared with what the tools returned. Unit conversions that are written out, such as "13.1 meV = 13100 eV", are recalculated: Qwen4 sometimes takes meV for a large unit, even right after Python printed the correct value. This costs no time and catches what a prompt cannot guarantee.
 
 ## Sampling and thinking
 
@@ -65,6 +65,22 @@ Before the changes, 17 (Qwen4) and 19 (Muse) of 21 passed, but some of those fai
 After the engine has read the instructions, or the instructions and a document, its state is written to `data/cache` and loaded back when a chat starts with the same text. The first message with a journal paper took 57 s to the first word on Qwen4; the same paper in a new chat took 0.7 s. The instructions are saved separately, so a new document costs only its own reading. For Muse that cut the wait on a new document from 28 s to 3.5 s.
 
 It needs `--slot-save-path` (the app adds it), and an exact match from the first character, which is why the prompt must not change during the day.
+
+## Pictures
+
+Qwen4 can look at pictures with a 0.9 GB file next to the model. It is off until you switch on **See pictures**, because of memory, not speed:
+
+| Qwen4, 32K context | Pictures off | Pictures on |
+|---|---|---|
+| Loading | 2.3–2.8 s | 2.5–4.1 s |
+| Memory of the engine | 1.8 GB | 2.7 GB, besides the model file |
+| Memory left free | 12% | 7–10% |
+
+- **It nearly fills 24 GB.** Pictures, fast writing and a 32K context together pinned 20 GB. macOS could then not open an iPhone photo (HEIC): the request hung until the model was stopped. Without fast writing, or with a 16K context, it opened in 0.3 s. So on a Mac with less than 30 GB, `start.sh` turns fast writing off while pictures are on with more than 16K, which costs some writing speed (31 tokens/s in one test).
+- **Pictures are shrunk to 1024 pixels** on the long side. At 768 a plot took 2.5 s to read, at 1280 about 7 s, and the values read off it were equally good.
+- **The vision part has to run on the GPU.** On the processor one picture took 111 s.
+- **Reading starts when you attach**, and the picture is not read again for the next question: the first word came after about 0.4 s, or about 2 s when the message was sent at once.
+- **What to trust.** In a handful of tests with known answers, a printed table and a formula were read exactly, and peak positions and heights were right within a few percent. Asked which of two peaks was narrower, it leaned the wrong way. Treat values read off a plot as estimates, and widths as unknown.
 
 ## Engine settings
 
@@ -92,7 +108,7 @@ Seven drafted tokens was best. Fifteen was no better than none, because most gue
 ## Known limits
 
 - Qwen4 can still add a wrong side remark, mostly in LaTeX how-tos.
-- The number check covers rewritten text, and the link check covers links. Neither checks facts; the second opinion is for that. It caught a planted wrong half-life in a test.
+- The number check covers rewritten text, the unit check covers conversions written as an equation, and the link check covers links. Neither checks facts; the second opinion is for that. It caught a planted wrong half-life in a test.
 - Memory gets tight: 8 to 25% was free with a model loaded.
 
 ## If you change the model

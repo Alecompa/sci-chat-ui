@@ -2,7 +2,7 @@
 import http from 'node:http'; import { writeFileSync, existsSync } from 'node:fs';
 const a = process.argv, opt = k => (a.includes(k) ? a[a.indexOf(k) + 1] : ''), model = process.env.FAKE_MODEL, dir = opt('--slot-save-path'), born = Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
 export const answer = msgs => {
-  const u = msgs.findLast(m => m.role === 'user').content, sys = msgs[0].content, last = msgs.at(-1);
+  const raw = msgs.findLast(m => m.role === 'user').content, u = Array.isArray(raw) ? `{${raw.filter(p => p.type === 'image_url' && p.image_url.url.startsWith('data:image/jpeg;base64,')).length} seen} ` + raw.at(-1).text : raw, sys = msgs[0].content, last = msgs.at(-1);
   if (sys.startsWith('You check another')) return { text: '**Small problems**\n- The unit should be MeV.' };
   if (last.role === 'tool') return { text: 'Done: ' + last.content.slice(0, 200) };
   if (/^LONG/.test(u) || /LONG/.test(u)) return { text: 'word '.repeat(60), slow: 60 };
@@ -10,13 +10,15 @@ export const answer = msgs => {
   if (/DECAY/.test(u)) return { tool: ['decay', { activity_kBq: 40, half_life_years: 5, years: 10 }] };
   if (/FOLDER/.test(u)) return { tool: ['search_documents', { query: 'tantalum backing' }] };
   if (/Translate/.test(u)) return { text: 'Il fascio a 670 MeV per 3 ore, 7 volte.' };
+  if (/UNITS/.test(u)) return { text: 'So $13.1 \\pm 0.6\\ \\text{meV} = 13\\,100 \\pm 600\\ \\text{eV}$, and 0.2 GK = 200 MK, 25 keV/mm, 2 h = 7200 s.' };
+  if (/PIC/.test(u)) return { text: 'Got: ' + u };
   if (/LINKS/.test(u)) return { text: 'See [paper](https://arxiv.org/abs/2103.14079) and [fake](https://arxiv.org/abs/2999.99999).' };
   return { text: 'Echo: ' + u.slice(-300) };
 };
 http.createServer(async (q, r) => {
   let b = ''; for await (const c of q) b += c; const j = b ? JSON.parse(b) : {}, send = o => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(o)); };
   if (Date.now() - born < 500) { r.statusCode = 503; return send({}); }
-  if (q.url === '/props') return send({ model_alias: model, default_generation_settings: { n_ctx: +process.env.CTX } });
+  if (q.url === '/props') return send({ model_alias: model, modalities: { vision: process.env.VISION === '1' }, default_generation_settings: { n_ctx: +process.env.CTX } });
   if (q.url === '/tokenize') return send({ tokens: Array(Math.ceil(j.content.length / 4)).fill(1) });
   if (q.url === '/v1/models') return send({ data: [{ id: 'remote' }] });
   if (q.url === '/health') return send({ status: 'ok' });

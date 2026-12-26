@@ -2,10 +2,10 @@
 import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, normalize } from 'node:path';
 import { chats, messages, docs, settings, projects } from './lib/store.mjs';
-import * as engine from './lib/engine.mjs'; import * as chat from './lib/chat.mjs'; import { ingest, dropFiles } from './lib/docs.mjs'; import * as pi from './lib/pi.mjs';
+import * as engine from './lib/engine.mjs'; import * as chat from './lib/chat.mjs'; import { ingest, dropFiles, imageFile, catchUp } from './lib/docs.mjs'; import * as pi from './lib/pi.mjs';
 import * as jobs from './lib/jobs.mjs'; import * as folders from './lib/folders.mjs'; import * as cache from './lib/cache.mjs'; import { bibtex } from './lib/bibtex.mjs'; import { labels } from './lib/tools.mjs';
 import { execFile } from 'node:child_process';
-const VERSION = 3;
+const VERSION = 4;
 const PORT = +(process.env.CHAT_PORT || 8090), PUB = fileURLToPath(new URL('./public', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 // The app page may only talk to this server; remote images and frames are blocked, so replies cannot leak data through them.
@@ -16,8 +16,8 @@ const oops = (m, status = 400) => Object.assign(Error(m), { status });
 const body = (req, max = 2e6) => new Promise((ok, no) => { const b = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(oops('Too large', 413)); req.destroy(); } else b.push(d); }).on('end', () => ok(Buffer.concat(b))).on('error', no); });
 const view = m => ({ ...m, sent: undefined, content: m.role === 'tool' ? m.content.slice(0, 6000) : m.content });
 const full = id => { const c = chats.get(id); if (!c) throw oops('That chat does not exist', 404); return { ...c, messages: messages.list(id).map(view), docs: chat.chatDocs(id).map(d => brief(docs.get(d))), split: chat.split(id), folderInfo: folders.status(c.folder), running: !!chat.getRun(id) }; };
-const brief = d => d && { id: d.id, name: d.name, unit: d.unit, npages: d.npages, tokens: d.tokens };
-const prefs = () => ({ about: settings.get('about', ''), exaKey: !!settings.get('exaKey'), model: engine.chosen(), ctx: engine.context(), agentCtx: pi.CTX, piFolder: pi.folder(), cacheGB: cache.limit() / 1e9, cacheUsed: cache.usage() });
+const brief = d => d && { id: d.id, name: d.name, unit: d.unit, npages: d.npages, tokens: d.tokens, ...(d.image && { image: d.image }) };
+const prefs = () => ({ about: settings.get('about', ''), exaKey: !!settings.get('exaKey'), model: engine.chosen(), ctx: engine.context(), pictures: engine.pictures(), agentCtx: pi.CTX, piFolder: pi.folder(), cacheGB: cache.limit() / 1e9, cacheUsed: cache.usage() });
 const status = () => ({ engine: engine.state(), running: chat.running(), jobs: jobs.state(), sys: chat.systemTokens() });
 const proj = p => p && ({ ...p, docs: p.docs.map(d => brief(docs.get(d))).filter(Boolean), folderInfo: folders.status(p.folder) });
 // Removes the index of folders that no chat or project uses any more.
@@ -33,7 +33,7 @@ const routes = {
   'POST /api/engine/start': b => { pi.cancel(); engine.start(b.model, b.ctx).catch(e => console.error('engine:', e.message)); return status(); },
   'POST /api/engine/stop': () => { pi.cancel(); for (const id of chat.running()) chat.stop(id); engine.stop(); return status(); },
   'POST /api/pi': b => { pi.open(b.model, b.folder).catch(e => console.error('pi:', e.message)); return { ...status(), prefs: prefs() }; },
-  'POST /api/prefs': b => { if (typeof b.about === 'string') settings.set('about', b.about.slice(0, 4000)); if (typeof b.exaKey === 'string') settings.set('exaKey', b.exaKey.trim()); if (engine.MODELS[b.model]) settings.set('model', b.model); if (b.cacheGB >= 0 && b.cacheGB <= 100) settings.set('cacheGB', +b.cacheGB); if (b.clearCache) cache.clear(); return prefs(); },
+  'POST /api/prefs': b => { if (typeof b.about === 'string') settings.set('about', b.about.slice(0, 4000)); if (typeof b.exaKey === 'string') settings.set('exaKey', b.exaKey.trim()); if (engine.MODELS[b.model]) settings.set('model', b.model); if (b.cacheGB >= 0 && b.cacheGB <= 100) settings.set('cacheGB', +b.cacheGB); if (typeof b.pictures === 'boolean') settings.set('pictures', b.pictures); if (b.clearCache) cache.clear(); return prefs(); },
   'POST /api/bibtex': b => bibtex((b.urls || []).map(String)),
   'GET /api/projects': () => projects.list().map(proj),
   'POST /api/projects': async b => { const name = String(b.name || '').trim().slice(0, 80); if (!name) throw oops('Give the project a name'); const p = projects.save({ id: projects.get(b.id)?.id, name, instructions: String(b.instructions || '').trim().slice(0, 4000), folder: await useFolder(b.folder), docs: (b.docs || []).filter(d => docs.get(d)) }); tidyFolders(); return proj(p); },
@@ -56,7 +56,7 @@ const routes = {
     if (id && 'folder' in b) chats.set(id, { folder: await useFolder(b.folder) });
     if (b.redo) messages.cutFrom(id, b.redo); // write the last reply again
     else {
-      const q = text || 'Summarise this document.';
+      const q = text || (attached.every(d => docs.get(d.id).image) ? (attached.length > 1 ? 'Describe these pictures.' : 'Describe this picture.') : 'Summarise this document.');
       if (!id) { const p = projects.get(b.project); id = chats.create(title(text || docs.get(attached[0].id).name), { project: p?.id, folder: await useFolder('folder' in b ? b.folder : p?.folder) }); const f = chats.get(id).folder; if (f) await Promise.race([folders.index(f), new Promise(z => setTimeout(z, 2500))]); }
       if (b.edit) { const first = messages.list(id)[0]; messages.cutFrom(id, b.edit); if (first?.seq === b.edit && chats.get(id).title === title(first.content)) chats.set(id, { title: title(q) }); }
       chat.addMessage(id, q, attached, model, b.web !== false, brief);
@@ -89,6 +89,7 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/api/')) {
       if (req.method !== 'GET' && req.headers['x-chat'] !== '1') throw oops('Not allowed', 403);
       if (path === '/api/upload' && req.method === 'POST') return json(brief(await ingest(decodeURIComponent(u.searchParams.get('name') || 'document'), await body(req, 80e6))));
+      const pic = path.match(/^\/api\/docs\/([\w-]+)\/picture$/); if (pic && req.method === 'GET') { const jpg = docs.get(pic[1])?.image && (await readFile(imageFile(pic[1])).catch(() => null)); if (!jpg) throw oops('Not found', 404); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP, 'Cache-Control': 'private, max-age=86400' }); return res.end(jpg); }
       const d = path.match(/^\/api\/docs\/([\w-]+)$/); if (d && req.method === 'DELETE') { const x = docs.get(d[1]); if (x) { docs.remove(x.id); dropFiles(x); } return json({}); }
       const m = path.match(/^\/api\/chats\/([\w-]+)(?:\/(\w+))?$/);
       if (m && m[2] === 'events') { if (!chats.get(m[1])) throw oops('That chat does not exist', 404); return events(m[1], req, res); }
@@ -104,7 +105,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { if (!res.headersSent) json({ error: e.message }, e.status || 500); else res.end(); if (!e.status) console.error(e); }
 });
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Is the chat already running? Open http://127.0.0.1:${PORT}` : e); process.exit(1); });
-jobs.setup(brief);
+jobs.setup(brief); catchUp().catch(e => console.error('pictures:', e.message));
 server.listen(PORT, '127.0.0.1', () => console.log(`Chat is running at http://127.0.0.1:${PORT}   (Ctrl+C stops it and the engine)`));
 // As soon as an engine is up, let it read the system prompt so the first message starts fast.
 engine.whenReady(() => chat.readAhead({}).catch(() => {}));

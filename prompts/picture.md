@@ -1,0 +1,1 @@
+Look at the picture itself to answer. Values read off a plot are estimates: say "about" and give no more digits than the picture supports. If something is too small or unclear to read, say so. Where the recognised text and the picture differ, the picture is right.

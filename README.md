@@ -46,6 +46,8 @@ Ask for a plot and it is drawn in the chat, with error bars, axes and a legend. 
 
 It searches your Zotero library, INSPIRE, OpenAlex and arXiv, answers from the abstracts, and copies BibTeX. PDFs, scans, Word, Excel, notebooks, LaTeX and data files can be attached, and a folder can be searched without ever being changed. A paper that was read once opens again in about a second.
 
+Qwen4 can also **look at pictures**: attach or paste a plot, a photo or a screenshot, and switch on **See pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data. Without it, and with Muse, only the text in a picture is read.
+
 ## See what fills the context
 
 ![The context bar in five colours, with the tokens of each part](docs/images/context.png)
@@ -61,7 +63,7 @@ The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B
 
 ## Set it up
 
-You need a Mac with an Apple chip, 24 GB of memory and about 55 GB of free disk space for both models (Muse alone: 15 GB, Qwen4 alone: 37 GB), and [Node](https://nodejs.org) 24 or newer (`brew install node`).
+You need a Mac with an Apple chip, 24 GB of memory and about 55 GB of free disk space for both models (Muse alone: 15 GB, Qwen4 alone: 38 GB), and [Node](https://nodejs.org) 24 or newer (`brew install node`).
 
 ```bash
 git clone https://github.com/Alecompa/sci-chat-ui.git

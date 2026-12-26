@@ -21,10 +21,11 @@ function drawEngine() {
   $('#engine-name').textContent = m?.name || id || 'Engine'; $('#engine-state').textContent = offline ? 'app not running' : PHASE[e.status] + (e.status === 'starting' ? ` ${Math.round((Date.now() - e.startedAt) / 1000)} s` : '');
   const sel = $('#effort'), want = store.get('effort-' + id, m?.effort), opts = m?.efforts || ['low']; if (sel.dataset.for !== id) { sel.dataset.for = id; sel.innerHTML = opts.map(o => `<option value="${o}">${EFFORT[o]}</option>`).join(''); sel.value = opts.includes(want) ? want : opts[0]; }
   if ($('#panel').matches(':popover-open')) drawPanel(); if ($('#pi-pop').matches(':popover-open')) drawPi(); drawContext();
+  const see = `${id}${canSee()}${e.status}`; if (drawEngine.see !== see) { drawEngine.see = see; if (attached.some(d => d.image)) drawChips(); }
 }
 let panelKey = '';
 function drawPanel() {
-  const e = S.engine, key = JSON.stringify([e.status, e.model, e.ctx, e.error, Math.round(e.mem / 2e8), Math.round(e.free / 3), S.prefs.ctx, e.status === 'starting']); if (key === panelKey) return; panelKey = key;
+  const e = S.engine, key = JSON.stringify([e.status, e.model, e.ctx, e.vision, S.prefs.pictures, e.error, Math.round(e.mem / 2e8), Math.round(e.free / 3), S.prefs.ctx, e.status === 'starting']); if (key === panelKey) return; panelKey = key;
   const moving = e.status === 'starting' || e.status === 'stopping', p = $('#panel'); p.innerHTML = '';
   for (const [id, m] of Object.entries(S.models)) {
     const mine = e.model === id && (e.status === 'ready' || e.status === 'starting'), row = tinted('div', 'model', m, `<b><i></i>${esc(m.name)}</b><p>${esc(m.about)} Writes about ${m.write} tokens/s, reads ${m.read}.</p>`);
@@ -34,6 +35,7 @@ function drawPanel() {
   const size = el('label', 'opt', 'Context size'), sel = el('select'); sel.innerHTML = S.sizes.map(n => `<option value="${n}">${n / 1024}K tokens</option>`).join(''); sel.value = e.status === 'ready' && S.sizes.includes(e.ctx) ? e.ctx : S.prefs.ctx; sel.disabled = moving;
   sel.onchange = async () => { S.prefs.ctx = +sel.value; if (e.status === 'ready') { if (await ask('Restart the engine?', `Changing the context size reloads ${S.models[e.model]?.name || 'the model'}. This takes a few seconds and the open chat is read again.`, 'Restart')) startEngine(e.model); else { S.prefs.ctx = e.ctx; panelKey = ''; drawPanel(); } } };
   size.append(sel); p.append(size);
+  const eye = Object.values(S.models).find(switched); if (eye) { const l = el('label', 'opt see', `<span>See pictures<small>${esc(eye.name)} only. Uses about ${eye.vision.memoryGB || 1} GB more memory${eye.vision.maxContext ? `. Works with a context of up to ${eye.vision.maxContext / 1024}K` : ''}.</small></span>`), c = el('input'); c.type = 'checkbox'; c.checked = !!S.prefs.pictures; c.disabled = moving; c.onchange = () => setPictures(c.checked); l.append(c); p.append(l); }
   if (e.status === 'ready') p.append(el('dl', '', `<dt>Memory used by the model</dt><dd>${(e.mem / 1e9).toFixed(1)} GB</dd><dt>Memory free on this Mac</dt><dd>${e.free}%</dd>${e.loadMs ? `<dt>Load time</dt><dd>${dur(e.loadMs)}</dd>` : ''}${e.ours ? '' : '<dt>Started from</dt><dd>outside this app</dd>'}`));
   if (e.status === 'error') { p.append(el('p', 'fail', esc(e.error))); if (e.log?.length) p.append(el('pre', '', esc(e.log.join('\n')))); }
 }
@@ -42,6 +44,26 @@ async function startEngine(id) {
   for (const c of S.running) await api(`/chats/${c}/stop`, {});
   picked = id; S.prefs.model = id; const r = await api('/engine/start', { model: id, ctx: S.prefs.ctx }); Object.assign(S, r); setTimeout(poll, 150); drawEngine();
 }
+// --- pictures: some models can look at them, with a switch, because it costs memory ---
+const switched = m => m?.vision && m.engine.type === 'llama.cpp', inUse = () => (['ready', 'starting'].includes(S.engine.status) && S.engine.model) || model();
+function canSee() { const m = S.models[inUse()], e = S.engine; if (!m) return !!e.vision; return e.status === 'ready' && e.model === inUse() ? !!e.vision : !!m.vision && (!switched(m) || (!!S.prefs.pictures && fits(m))); }
+const fits = m => (S.engine.status === 'starting' ? S.engine.ctx : S.prefs.ctx) <= (m.vision.maxContext || Infinity);
+async function setPictures(on, to) {
+  const e = S.engine, id = to || e.model, most = on && S.models[id || model()]?.vision?.maxContext; if (most && S.prefs.ctx > most) S.prefs.ctx = most;
+  const reload = e.status === 'ready' && (id !== e.model || switched(S.models[id]));
+  if (reload && !e.ours && !(await ask('Restart this engine?', 'It was started outside this app, so another program may be using it.', 'Restart'))) { panelKey = ''; return drawPanel(); }
+  S.prefs = { ...S.prefs, ...(await api('/prefs', { pictures: on })) }; if (reload) await startEngine(id); else if (to) picked = to; panelKey = ''; drawEngine(); if ($('#panel').matches(':popover-open')) drawPanel(); drawChips();
+}
+// Shown under an attached picture that the model would not see.
+function pictureHint() {
+  const mine = S.models[inUse()], to = switched(mine) ? inUse() : Object.keys(S.models).find(k => switched(S.models[k])), n = attached.filter(d => d.image).length, it = n > 1 ? 'them' : 'it';
+  if (!n || canSee()) return null; const h = el('div', 'hint-see', `<span>Only the text in ${n > 1 ? 'these pictures' : 'this picture'} will be read.</span>`);
+  if (S.engine.status === 'ready' && S.engine.ours && S.prefs.pictures && fits(mine) && to === S.engine.model) h.firstChild.textContent += ' The file for seeing pictures is missing: run ./setup.sh to fetch it.';
+  else if (to) { const b = el('button', 'btn small', `Let ${esc(S.models[to].name)} see ${it}`); b.type = 'button'; b.onclick = () => { b.disabled = true; setPictures(true, to).catch(e => notice(e.message)); }; h.append(b); }
+  return h;
+}
+const thumb = d => { const b = el('button', 'thumb', `<img src="/api/docs/${encodeURIComponent(d.id)}/picture" alt="${esc(d.name)}">`); b.type = 'button'; b.title = d.name; b.firstChild.onerror = () => b.replaceWith(el('span', 'doc', `${icon('doc')}<span>${esc(d.name)}</span>`)); b.onclick = () => { const l = $('#look'); l.querySelector('img').src = b.firstChild.src; l.querySelector('img').alt = l.querySelector('.row span').textContent = d.name; l.showModal(); }; return b; };
+$('#look').onclick = e => { if (e.target === $('#look')) $('#look').close(); };
 async function stopEngine() {
   if (!S.engine.ours && !(await ask('Stop this engine?', 'It was started outside this app, so another program may be using it.', 'Stop it'))) return;
   Object.assign(S, await api('/engine/stop', {})); drawEngine(); poll();
@@ -179,6 +201,7 @@ function checks(m) {
   const c = m.meta.check || {}, out = [], q = l => l.map(x => `<b>${esc(x)}</b>`).join(', '), n = c.numbers;
   if (n) { const bad = [n.changed.length && 'Changed: ' + q(n.changed), n.added.length && 'Not in the original: ' + q(n.added), n.missing.length && 'Left out: ' + q(n.missing)].filter(Boolean), hard = n.changed.length || n.added.length || (n.missing.length && !n.shorten);
     out.push(bad.length ? el('p', 'checked' + (hard ? ' bad' : ''), `${icon('calc')}<span>${bad.join('. ')}.</span>`) : el('p', 'checked', `${icon('check')}<span>${n.total === 1 ? 'The number matches' : `All ${n.total} numbers and references match`} the original.</span>`)); }
+  if (c.units?.length) out.push(el('p', 'checked bad', `${icon('calc')}<span>${c.units.length > 1 ? 'These conversions are' : 'This conversion is'} wrong, so do not use ${c.units.length > 1 ? 'them' : 'it'}: ${q(c.units)}</span>`));
   if (c.links?.length) out.push(el('p', 'checked bad', `${icon('web')}<span>${c.links.length > 1 ? 'These references were' : 'This reference was'} not in any search result or document, so check ${c.links.length > 1 ? 'them' : 'it'}: ${q(c.links)}</span>`));
   return out;
 }
@@ -189,7 +212,7 @@ async function bibtex(b, m) {
   b.disabled = false; setTimeout(() => (b.innerHTML = o), 1800);
 }
 function userView(m) {
-  const u = el('div', 'user'); if (m.meta.docs?.length) { const d = el('div', 'docs'); for (const x of m.meta.docs) d.append(el('span', 'doc', `${icon('doc')}<span>${esc(x.name)}</span>`)); u.append(d); }
+  const u = el('div', 'user'); if (m.meta.docs?.length) { const d = el('div', 'docs'); for (const x of m.meta.docs) d.append(x.image ? thumb(x) : el('span', 'doc', `${icon('doc')}<span>${esc(x.name)}</span>`)); u.append(d); }
   const b = el('div', 'bubble'); b.textContent = m.content; const a = el('div', 'bar-acts'); a.append(act('edit', 'Edit and send again', () => edit(m)), act('copy', 'Copy', x => Rich.copy(x, m.content))); u.append(b, a); return u;
 }
 function endView(m, user, i) {
@@ -264,7 +287,8 @@ Rich.onFix = t => send({ text: `The live snippet did not work. Error: ${t}. Plea
 $('#form').onsubmit = e => { e.preventDefault(); busy() ? stopReply() : send(); };
 const stopReply = () => live?.id && api(`/chats/${live.id}/stop`, {});
 box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy()) send(); } }; box.oninput = () => { grow(); drawSend(); }; box.onfocus = () => ahead();
-box.onpaste = e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); upload(f); } };
+// Office programs put a picture of the copied cells or text next to the text itself; then the text is what is wanted.
+box.onpaste = e => { let f = [...e.clipboardData.files]; if (!f.length || (e.clipboardData.getData('text/plain') && f.every(x => x.type.startsWith('image/')))) return; e.preventDefault(); const t = new Date().toLocaleTimeString('en-GB').replaceAll(':', '.'); upload(f.map(x => (/^image\.\w+$/.test(x.name) ? new File([x], `Pasted ${t}.${x.name.split('.').pop()}`, { type: x.type }) : x))); };
 $('#web').onclick = () => { web = !web; store.set('web', web); drawWeb(); }; const drawWeb = () => $('#web').setAttribute('aria-pressed', web);
 $('#effort').onchange = e => { store.set('effort-' + e.target.dataset.for, e.target.value); ahead(); };
 let at; function ahead() { clearTimeout(at); at = setTimeout(() => { if (!busy() && S.engine.status === 'ready' && !editing) api('/ahead', { chatId: chat?.id, effort: $('#effort').value, attached: attached.filter(d => d.id).map(({ id, mode }) => ({ id, mode })) }).catch(() => {}); }, 250); }
@@ -275,9 +299,10 @@ function drawChips() {
   const m = S.models[model()] || { read: 200, inline: 8000 };
   for (const d of attached) {
     const x = el('div', 'chip' + (d.error ? ' bad' : ''), `${icon('doc')}<span title="${esc(d.name)}">${esc(d.error ? `${d.name}: ${d.error}` : d.name)}</span>`);
-    if (d.loading) x.append(el('small', '', 'reading…')); else if (!d.error) { const whole = d.mode === 'full' || (d.mode !== 'search' && d.tokens <= m.inline), s = el('select', '', `<option value="full">All of it, ${dur((d.tokens / m.read) * 1000)}</option><option value="search">Search it, faster</option>`); s.value = whole ? 'full' : 'search'; s.title = `${num(d.tokens)} tokens, ${d.npages} ${d.unit}${d.npages > 1 ? 's' : ''}. “All of it” lets the model read every word first. “Search it” gives it the matching passages.`; s.onchange = () => { d.mode = s.value; ahead(); }; x.append(s); }
+    if (d.image) { x.classList.add('pic'); x.firstChild.replaceWith(thumb(d)); } if (d.loading) x.append(el('small', '', 'reading…')); else if (!d.error && !d.image) { const whole = d.mode === 'full' || (d.mode !== 'search' && d.tokens <= m.inline), s = el('select', '', `<option value="full">All of it, ${dur((d.tokens / m.read) * 1000)}</option><option value="search">Search it, faster</option>`); s.value = whole ? 'full' : 'search'; s.title = `${num(d.tokens)} tokens, ${d.npages} ${d.unit}${d.npages > 1 ? 's' : ''}. “All of it” lets the model read every word first. “Search it” gives it the matching passages.`; s.onchange = () => { d.mode = s.value; ahead(); }; x.append(s); }
     const b = act('x', 'Remove ' + d.name, () => { attached = attached.filter(y => y !== d); drawChips(); drawSend(); }); b.type = 'button'; x.append(b); c.append(x);
   }
+  const h = pictureHint(); if (h) c.append(h);
 }
 async function useFolder(f) { try { await api('/use-folder', { folder: f }).then(i => { folder = i.folder; folderInfo = i; }); notice(); } catch (e) { notice(e.message); } drawChips(); box.focus(); }
 async function upload(files) {
@@ -287,7 +312,7 @@ async function upload(files) {
 }
 $('#file').onchange = e => { upload([...e.target.files]); e.target.value = ''; };
 $('#attach-pop').addEventListener('toggle', async e => { if (e.newState !== 'open') return; const p = $('#attach-pop'); p.innerHTML = ''; above(p, $('#attach')); const b = el('button', 'pickdoc', `${icon('plus')}<span>Choose files…</span>`); b.type = 'button'; b.onclick = () => { p.hidePopover(); $('#file').click(); }; const g = el('button', 'pickdoc', `${icon('folder')}<span>Use a folder, read-only…</span>`); g.type = 'button'; g.onclick = async () => { p.hidePopover(); const r = await api('/pick-folder', {}).catch(() => ({})); if (r.folder) useFolder(r.folder); }; p.append(b, g); const l = await api('/docs'); if (l.length) p.append(el('h3', '', 'Used before'));
-  for (const d of l) { const r = el('div', 'row-doc'), k = el('button', 'pickdoc', `${icon('doc')}<span>${esc(d.name)}</span><small>${d.npages} ${d.unit}${d.npages > 1 ? 's' : ''}</small>`); k.type = 'button'; k.onclick = () => { if (!attached.some(x => x.id === d.id)) attached.push({ ...d }); drawChips(); drawSend(); p.hidePopover(); box.focus(); ahead(); }; const x = act('x', 'Forget ' + d.name, async () => { p.hidePopover(); if (await ask('Remove this document from the app?', `The app deletes its copy of “${d.name}”. Your original file is not touched.`, 'Remove')) await api('/docs/' + d.id, null, 'DELETE'); }); x.type = 'button'; r.append(k, x); p.append(r); } });
+  for (const d of l) { const r = el('div', 'row-doc'), k = el('button', 'pickdoc', `${icon('doc')}<span>${esc(d.name)}</span><small>${d.image ? 'picture' : `${d.npages} ${d.unit}${d.npages > 1 ? 's' : ''}`}</small>`); k.type = 'button'; k.onclick = () => { if (!attached.some(x => x.id === d.id)) attached.push({ ...d }); drawChips(); drawSend(); p.hidePopover(); box.focus(); ahead(); }; const x = act('x', 'Forget ' + d.name, async () => { p.hidePopover(); if (await ask('Remove this document from the app?', `The app deletes its copy of “${d.name}”. Your original file is not touched.`, 'Remove')) await api('/docs/' + d.id, null, 'DELETE'); }); x.type = 'button'; r.append(k, x); p.append(r); } });
 let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (depth && !--depth) $('#drop').hidden = true; }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').hidden = true; if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); });
 
 /* ---------- projects and queue ---------- */
@@ -336,4 +361,4 @@ addEventListener('hashchange', () => openChat(location.hash.slice(1)));
 const fresh = () => { if (location.hash) location.hash = ''; else openChat(); }; $('#new').onclick = fresh;
 $('#menu').onclick = () => { if (matchMedia('(max-width:760px)').matches) document.body.classList.toggle('drawer'); else { document.body.classList.toggle('closed'); store.set('closed', document.body.classList.contains('closed')); } }; $('#shade').onclick = () => document.body.classList.remove('drawer');
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); fresh(); } else if (e.key === 'Escape' && live?.id && !document.querySelector('dialog[open],:popover-open')) stopReply(); });
-(async () => { document.body.classList.toggle('closed', store.get('closed', false)); Object.assign(S, await api('/boot')); for (const [n, t] of Object.entries(S.tools || {})) { NAMES[n] = ['gear', t.done]; DOING[n] = t.doing; } if (S.version !== 3) { $('#log').append(el('p', 'warn', 'The app was updated while it was running. Close its Terminal window and open start-chat.command again.')); return; } drawWeb(); drawEngine(); drawProjects(); drawChats(); queueCount(); await openChat(location.hash.slice(1)); poll(); })();
+(async () => { document.body.classList.toggle('closed', store.get('closed', false)); Object.assign(S, await api('/boot')); for (const [n, t] of Object.entries(S.tools || {})) { NAMES[n] = ['gear', t.done]; DOING[n] = t.doing; } if (S.version !== 4) { $('#log').append(el('p', 'warn', 'The app was updated while it was running. Close its Terminal window and open start-chat.command again.')); return; } drawWeb(); drawEngine(); drawProjects(); drawChats(); queueCount(); await openChat(location.hash.slice(1)); poll(); })();

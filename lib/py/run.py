@@ -29,11 +29,13 @@ def _split(q):
     m = re.fullmatch(r'\s*([-+]?[\d.]+(?:[eE][-+]?\d+)?)\s*(.+)', str(q)); 
     if not m: raise ValueError(f"write a quantity as '15.7 MK', got {q!r}")
     return float(m[1]), m[2]
+_SAID = []  # a model once took meV for a large unit, distrusted the right result and 'corrected' it by a factor of a million
 def convert(value, unit, to=None):
     """convert(15.7, 'MK', 'K') or convert('15.7 MK', 'K')"""
     if to is None: to = unit; value, unit = _split(value)
     (a, da), (b, db) = _unit(unit), _unit(to)
     if da != db: raise ValueError(f"'{unit}' and '{to}' are different kinds of quantity" + (". Use kT('0.2 GK') for the thermal energy of a temperature." if {da, db} == {_TEMP, _EN} else ''))
+    if 'meV' in f'{unit} {to}' and not _SAID: _SAID.append(1); print('[meV is milli-electronvolt: 1 meV = 0.001 eV. This is not MeV. The converted value is right as it stands.]')
     v = value * (a / b); return float(f'{v:.13g}') if isinstance(v, (int, float)) else v
 def kT(T, to='keV'):
     """Thermal energy of a temperature: kT('0.2 GK') in keV. A bare number is taken as GK."""

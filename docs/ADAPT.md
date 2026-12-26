@@ -8,11 +8,12 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | What one model is told on top of that | `profiles/<model>/prompt.md` |
 | Rules added only for some tasks | `prompts/rewrite.md`, `translate.md`, `shorten.md`, `list.md`, `snippet.md` |
 | The second opinion, the summary | `prompts/review.md`, `prompts/summary.md` |
+| What is said with a picture | `prompts/picture.md` |
 | How a tool is described, or switch one off | `tools/builtin.json` |
 | Add a tool | a new file in `tools/` |
 | Temperature, thinking limits, document limits, colour | `profiles/<model>/profile.json` |
 | How the engine starts | `profiles/<model>/start.sh` |
-| Default model, context sizes, disk space for saved reading | `config.json` |
+| Default model, context sizes, picture size, disk space for saved reading | `config.json` |
 | Where files are on this computer, ports, keys | `local.env` (copy `local.env.example`) |
 
 `prompts/shorten.md` has two lines: the first is always used, the second only for texts over 20 words, with `{words}` and `{limit}` filled in. Which words in a message call for which rule is in `lib/prompts.mjs` (`RE`), for English and Italian.
@@ -55,6 +56,7 @@ If the address is not on your own computer, your messages and documents go there
 | `limits.results` | Tokens for one tool result |
 | `limits.review` | Characters of material for a second opinion |
 | `speed` | Tokens per second, used for the first time estimates |
+| `vision` | The model can see pictures. For llama.cpp: `{ "memoryGB": 1, "maxContext": 32768 }`, the extra memory shown in the menu and the largest context it works with (leave `maxContext` out for no limit). The app then offers **See pictures** and starts `start.sh` with `VISION=1`, which has to add `--mmproj`. For another server: `true`. |
 | `tools` | Names of the tools this model gets; all if left out |
 | `pi` | Name of the model in [pi](https://github.com/earendil-works/pi), for the **Open pi** button. The button is hidden if no model has one. |
 
@@ -67,7 +69,7 @@ Copy `tools/_example-decay.mjs` to `tools/my-tool.mjs` and change it. It needs a
 The included setup is for an Apple silicon Mac with 24 GB. As a rule, macOS lets the GPU use about two thirds to three quarters of the memory, and the context needs some of it.
 
 - **Less memory (16 GB):** choose a smaller model, 8 to 10 GB at most, and set `context` to 16384 in `config.json`.
-- **More memory (32 GB or more):** use a larger or less compressed file of the same models, and add sizes such as 131072 to `contextSizes`. With enough memory you can raise `--cache-ram`.
+- **More memory (32 GB or more):** use a larger or less compressed file of the same models, and add sizes such as 131072 to `contextSizes`. With enough memory you can raise `--cache-ram`, and `vision.maxContext` for pictures with a longer context.
 - **A faster chip:** raise `limits.inline`, since longer documents can be read whole in the same time.
 - **Linux or Windows:** not supported as it is. Reading PDFs and scans, the folder window and the locked-in Python all use parts of macOS. The chat itself is plain Node, so it is a starting point.
 

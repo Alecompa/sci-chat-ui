@@ -10,6 +10,7 @@
   "sampling": { "temperature": 0.6 },
   "template": { "current_date": "" },
   "limits": { "inline": 12000, "results": 1500, "review": 16000 },
+  "vision": { "memoryGB": 1, "maxContext": 32768 },
   "speed": { "read": 239, "write": 33 },
   "pi": "qwen4-local/qwen4-35b-a3b",
   "download": {
@@ -19,7 +20,8 @@
     "license": "apache-2.0",
     "files": [
       { "path": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf", "size": 15537914144, "sha256": "6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033" },
-      { "path": "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf", "size": 21760487616, "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e" }
+      { "path": "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf", "size": 21760487616, "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e" },
+      { "path": "mmproj-Qwen4-35B-A3B-BF16.gguf", "size": 902822048, "sha256": "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a" }
     ]
   }
 }
