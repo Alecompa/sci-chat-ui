@@ -1,0 +1,288 @@
+# Runs one calculation inside the sandbox set up by lib/python.mjs. Reads {code, files, folder, phys} on stdin, writes charts as JSON lines to fd 3.
+import sys, json, os, re, ast, math, types, traceback, importlib, importlib.util
+job = json.load(sys.stdin); PH = job['phys']; sys.setrecursionlimit(5000)
+chan = os.fdopen(3, 'w')
+
+# ---------- units and constants ----------
+class _Phys(types.SimpleNamespace):
+    def __getattr__(self, k): raise AttributeError(f"phys.{k} does not exist. Available: {', '.join('phys.' + n for n in vars(self))}")
+phys = _Phys(**PH['constants']); phys.k = phys.kB
+_U = {k: (v[0], tuple(v[1:]) + (0,) * (7 - len(v))) for k, v in PH['units'].items()}
+_ALIAS = {'µ': 'u', 'μ': 'u', 'Å': 'angstrom', '°': 'deg', '·': ' ', '*': ' ', '×': ' ', '²': '^2', '³': '^3', '⁻¹': '^-1', '⁻²': '^-2', '⁻³': '^-3', '**': '^', 'Ω': 'ohm', '−': '-'}
+_WORD = {'hours': 'h', 'hour': 'h', 'hr': 'h', 'days': 'd', 'minutes': 'min', 'seconds': 's', 'sec': 's', 'years': 'yr', 'year': 'yr', 'barns': 'b', 'degrees': 'deg', 'kelvin': 'K', 'Torr': 'torr', 'M_sun': 'Msun', 'L_sun': 'Lsun', 'amu': 'u', 'atoms': '1', 'counts': '1', 'particles': '1', 'l': 'L', 'ml': 'mL', 'weeks': 'week'}
+def _unit(text):
+    t = str(text).strip()
+    for a in sorted(_ALIAS, key=len, reverse=True): t = t.replace(a, _ALIAS[a])
+    val, dim, sign = 1.0, [0] * 6, 1
+    for tok in re.findall(r'/|\(|\)|[A-Za-z_%]+(?:\^?-?\d+)?|1|\S+', t.replace('per ', '/')):
+        if tok == '/': sign = -1; continue
+        if tok in '()': continue
+        m = re.fullmatch(r'([A-Za-z_%]+|1)(?:\^?(-?\d+))?', tok)
+        name = m and _WORD.get(m[1], m[1])
+        if not m or name not in _U: raise ValueError(f"unknown unit '{tok}' in '{text}'")
+        p = int(m[2] or 1) * sign; f, d = _U[name]; val *= f ** p
+        for i in range(6): dim[i] += d[i] * p
+        if '(' not in t: sign = 1
+    return val, tuple(dim)
+_TEMP, _EN = (0, 0, 0, 0, 1, 0), (2, 1, -2, 0, 0, 0)
+def _split(q):
+    m = re.fullmatch(r'\s*([-+]?[\d.]+(?:[eE][-+]?\d+)?)\s*(.+)', str(q)); 
+    if not m: raise ValueError(f"write a quantity as '15.7 MK', got {q!r}")
+    return float(m[1]), m[2]
+def convert(value, unit, to=None):
+    """convert(15.7, 'MK', 'K') or convert('15.7 MK', 'K')"""
+    if to is None: to = unit; value, unit = _split(value)
+    (a, da), (b, db) = _unit(unit), _unit(to)
+    if da != db: raise ValueError(f"'{unit}' and '{to}' are different kinds of quantity" + (". Use kT('0.2 GK') for the thermal energy of a temperature." if {da, db} == {_TEMP, _EN} else ''))
+    v = value * (a / b); return float(f'{v:.13g}') if isinstance(v, (int, float)) else v
+def kT(T, to='keV'):
+    """Thermal energy of a temperature: kT('0.2 GK') in keV. A bare number is taken as GK."""
+    k = T * 1e9 if not isinstance(T, str) else convert(T, 'K')
+    return _KT(float(f'{k * phys.kB / _unit(to)[0]:.13g}')) if np.ndim(k) == 0 else k * phys.kB / _unit(to)[0]
+class _KT(float):
+    """A number that can still be called, because \"kT = kT('0.2 GK')\" is such a natural thing to write."""
+    def __call__(self, T, to='keV'): return kT(T, to)
+    def to(self, unit): return convert(float(self), 'keV', unit)
+def _T9(T): return convert(T, 'GK') if isinstance(T, str) else T
+_SYM = 'n H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U'.split()
+_LIGHT = {'n': (0, 1.00866), 'p': (1, 1.00728), 'd': (1, 2.01355), 't': (1, 3.01550), '3He': (2, 3.01493), 'a': (2, 4.00151), '4He': (2, 4.00151), '1H': (1, 1.00728), '2H': (1, 2.01355), '3H': (1, 3.01550)}
+def _nuc(x):
+    x = x.strip().translate(str.maketrans('⁰¹²³⁴⁵⁶⁷⁸⁹', '0123456789')).replace('alpha', 'a').replace('α', 'a').replace('proton', 'p')
+    if x in _LIGHT: return _LIGHT[x]
+    m = re.fullmatch(r'(\d+)[- ]?([A-Z][a-z]?)|([A-Z][a-z]?)[- ]?(\d+)', x)
+    if not m or (m[2] or m[3]) not in _SYM: raise ValueError(f"unknown nucleus {x!r}; write 14N, p, a, 3He")
+    return _LIGHT.get(f'{m[1] or m[4]}{m[2] or m[3]}') or (_SYM.index(m[2] or m[3]), float(m[1] or m[4]))
+def _pair(r):
+    """Charges and masses of the two nuclei that meet: '14N(p,g)15O' or '14N+p'."""
+    m = re.match(r'\s*([^(+\s]+)\s*(?:\(\s*([^,)]+)|\+\s*(\S+))', r)
+    if not m: raise ValueError(f"write the reaction as '14N(p,g)15O', got {r!r}")
+    return (*_nuc(m[1]), *_nuc(m[2] or m[3]))
+class _Peak(tuple):
+    def __repr__(self): return f'E0 = {self[0]:.4g} keV, full 1/e width = {self[1]:.4g} keV' + (f' (centre of mass; T = {self.T9:.4g} GK, kT = {self.T9 * 86.17333262:.4g} keV)' if hasattr(self, 'T9') else '')
+    __str__ = __repr__
+def gamow(*a):
+    """gamow('14N(p,g)15O', '15.7 MK'): Gamow peak energy and full 1/e width in keV, centre of mass."""
+    Z1, A1, Z2, A2, T = (*_pair(a[0]), a[1]) if isinstance(a[0], str) else a
+    T9 = _T9(T); mu = A1 * A2 / (A1 + A2); k = Z1**2 * Z2**2 * mu
+    if np.ndim(T9) == 0 and not 1e-4 < T9 < 20: raise ValueError(f"T = {T9:g} GK is far outside the range of stars; write it with a unit, such as '15.7 MK'")
+    p = _Peak((122.04 * (k * T9**2) ** (1/3), 236.82 * (k * T9**5) ** (1/6)))
+    if np.ndim(T9) == 0: p.T9 = T9
+    return p
+def sommerfeld(*a):
+    """sommerfeld('14N(p,g)15O', E_keV): 2 pi eta at centre-of-mass energy E_keV."""
+    Z1, A1, Z2, A2, E_keV = (*_pair(a[0]), a[1]) if isinstance(a[0], str) else a
+    mu = A1 * A2 / (A1 + A2); return 2 * math.pi * Z1 * Z2 * phys.alpha * (mu * phys.u_MeV * 1e3 / (2 * E_keV)) ** 0.5
+def gamow_curve(reaction, T, E=None):
+    """E, y = gamow_curve('14N(p,g)15O', '15.7 MK'): the Gamow peak exp(-E/kT - 2 pi eta), highest point 1, E in keV. Pass E (keV) for your own grid."""
+    E0, width = gamow(reaction, T); x = np.concatenate([np.linspace(max(E0 - 2 * width, E0 / 200), E0, 180)[:-1], np.linspace(E0, E0 + 2.5 * width, 240)]) if E is None else np.maximum(np.asarray(E, float), 1e-9)
+    f = lambda e: e / (_T9(T) * 86.17333262) + sommerfeld(reaction, e); top = f(E0)
+    return x, np.exp(top - f(x))
+phys.convert, phys.kT, phys.gamow, phys.sommerfeld, phys.gamow_curve = convert, kT, gamow, sommerfeld, gamow_curve
+_mod = types.ModuleType('phys'); _mod.__dict__.update(vars(phys)); _mod.phys = phys; sys.modules['phys'] = _mod  # models like to write "import phys"
+for _f in (convert, kT, gamow, sommerfeld, gamow_curve): setattr(_f, _f.__name__, _f); sys.modules[_f.__name__] = _f  # and "from gamow import gamow"
+
+# ---------- charts: matplotlib's usual commands, drawn by the chat itself ----------
+import numpy as np
+for _o, _n in dict(trapz='trapezoid', in1d='isin', product='prod', cumproduct='cumprod', float_='float64', complex_='complex128', NaN='nan', Inf='inf', row_stack='vstack').items():  # names removed in NumPy 2 that models still use
+    if _o not in np.__dict__: setattr(np, _o, getattr(np, _n))
+_GREEK = dict(alpha='α', beta='β', gamma='γ', delta='δ', Delta='Δ', epsilon='ε', eta='η', theta='θ', lam='λ', mu='μ', nu='ν', pi='π', rho='ρ', sigma='σ', Sigma='Σ', tau='τ', phi='φ', chi='χ', psi='ψ', omega='ω', Omega='Ω', Gamma='Γ', times='×', cdot='·', pm='±', circ='°', odot='☉')
+_SUP = str.maketrans('0123456789+-', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻'); _SUB = str.maketrans('0123456789+-', '₀₁₂₃₄₅₆₇₈₉₊₋')
+def _txt(s):
+    s = str(s or '').replace('\\lambda', 'λ')
+    s = re.sub(r'\\(?:mathrm|text|rm|mathit|mathbf)\s*\{([^{}]*)\}', r'\1', s); s = re.sub(r'\\([A-Za-z]+)', lambda m: _GREEK.get(m[1], m[1]), s)
+    s = re.sub(r'\^\{([0-9+\-]+)\}|\^([0-9])', lambda m: (m[1] or m[2]).translate(_SUP), s); s = re.sub(r'_\{([0-9+\-]+)\}|_([0-9])', lambda m: (m[1] or m[2]).translate(_SUB), s)
+    return re.sub(r'\\[,;! ]', ' ', re.sub(r'[${}]', '', s)).strip()
+def _arr(v): return np.atleast_1d(np.asarray(v, dtype=float)).ravel()
+def _clean(a): return [None if not math.isfinite(x) else float(f'{x:.6g}') for x in a]
+class _Axes:
+    def __init__(s): s.series, s.o, s.lines = [], {}, []
+    def _add(s, x, y, **k):
+        x, y = _arr(x), _arr(y)
+        if len(x) != len(y): raise ValueError(f'x has {len(x)} values but y has {len(y)}')
+        e = k.get('yerr'); e = None if e is None else np.broadcast_to(_arr(e) if np.ndim(e) < 2 else np.asarray(e, float).mean(0), y.shape)
+        xe = k.get('xerr'); xe = None if xe is None else np.broadcast_to(_arr(xe) if np.ndim(xe) < 2 else np.asarray(xe, float).mean(0), x.shape)
+        if len(x) > 1200: 
+            i = np.unique(np.linspace(0, len(x) - 1, 1200).astype(int)); x, y = x[i], y[i]; e = None if e is None else e[i]; xe = None if xe is None else xe[i]
+        d = dict(x=_clean(x), y=_clean(y), name=_txt(k.get('label')) if not str(k.get('label') or '_').startswith('_') else None, points=bool(k.get('points')), line=bool(k.get('line', True)), dash=k.get('dash') or None, step=bool(k.get('step')))
+        if e is not None: d['yerr'] = _clean(e)
+        if xe is not None: d['xerr'] = _clean(xe)
+        s.series.append(d); return [s]
+    def plot(s, *a, **k):
+        a = [v for v in a]; out = []
+        while a:
+            x = a.pop(0); y = a.pop(0) if a and not isinstance(a[0], str) else None
+            if y is None: y, x = x, np.arange(len(_arr(x)))
+            fmt = a.pop(0) if a and isinstance(a[0], str) else ''
+            mk = k.get('marker') or next((c for c in fmt if c in 'o.sx^v*+D'), None); ls = k.get('linestyle', k.get('ls')); ln = ls not in ('', 'None', 'none', ' ') if ls is not None else (not mk or '-' in fmt or bool(k.get('marker')))
+            Y = np.asarray(y, float)
+            for j in range(Y.shape[1] if Y.ndim == 2 else 1): out += s._add(x, Y[:, j] if Y.ndim == 2 else Y, label=k.get('label'), points=bool(mk) and mk != ',', line=ln, dash=(ls or fmt) if any(c in str(ls or fmt) for c in ('--', ':', '-.', 'dashed', 'dotted')) else None)
+        return out
+    def scatter(s, x, y, *a, **k): return s._add(x, y, label=k.get('label'), points=True, line=False)
+    def errorbar(s, x, y, yerr=None, xerr=None, fmt='', **k): return s._add(x, y, yerr=yerr, xerr=xerr, label=k.get('label'), points=fmt != '-' , line='-' in (fmt or 'o') )
+    def step(s, x, y, *a, **k): return s._add(x, y, label=k.get('label'), step=True)
+    def hist(s, v, bins=10, range=None, density=False, weights=None, **k):
+        n, b = np.histogram(_arr(v), bins=bins, range=range, density=density, weights=weights); s._add(np.append(b, b[-1]), np.concatenate([[0], n, [0]]), label=k.get('label'), step=True); return n, b, None
+    def bar(s, x, h, width=0.8, **k):
+        if len(x) and isinstance(list(x)[0], str): s.o['ticks'] = [str(v) for v in x]; x = np.arange(len(x))
+        s._add(x, h, label=k.get('label'), yerr=k.get('yerr')); s.series[-1].update(bar=float(np.mean(width))); s.o.setdefault('zero', True)
+    def fill_between(s, x, a, b=0, **k): x = _arr(x); s._add(x, np.broadcast_to(_arr(a), x.shape), label=k.get('label')); s.series[-1]['to'] = _clean(np.broadcast_to(_arr(b), x.shape)[:: max(1, 1)] if len(x) <= 1200 else np.broadcast_to(_arr(b), x.shape)[np.unique(np.linspace(0, len(x) - 1, 1200).astype(int))])
+    def axvline(s, x=0, *a, **k): s.lines.append(dict(x=float(x), name=_txt(k.get('label'))))
+    def axhline(s, y=0, *a, **k): s.lines.append(dict(y=float(y), name=_txt(k.get('label'))))
+    def semilogy(s, *a, **k): s.o['logy'] = True; return s.plot(*a, **k)
+    def semilogx(s, *a, **k): s.o['logx'] = True; return s.plot(*a, **k)
+    def loglog(s, *a, **k): s.o['logx'] = s.o['logy'] = True; return s.plot(*a, **k)
+    def set_xlabel(s, t, *a, **k): s.o['x'] = _txt(t)
+    def set_ylabel(s, t, *a, **k): s.o['y'] = _txt(t)
+    def set_title(s, t, *a, **k): s.o['title'] = _txt(t)
+    def set_xscale(s, v, *a, **k): s.o['logx'] = v in ('log', 'symlog')
+    def set_yscale(s, v, *a, **k): s.o['logy'] = v in ('log', 'symlog')
+    def _lim(s, n, a, k): 
+        v = list(a[0]) if a and isinstance(a[0], (list, tuple, np.ndarray)) else list(a); v += [None] * (2 - len(v)); lo, hi = [('left', 'right'), ('bottom', 'top')][n == 'ylim']
+        s.o[n] = [None if q is None else float(q) for q in (k.get(lo, v[0]), k.get(hi, v[1]))]
+    def set_xlim(s, *a, **k): s._lim('xlim', a, k)
+    def set_ylim(s, *a, **k): s._lim('ylim', a, k)
+    def set(s, **k):
+        for n, v in k.items(): getattr(s, 'set_' + n)(v)
+    def twinx(s): raise ValueError('A second y axis is not available here. Draw two charts instead.')
+    def __getattr__(s, n):
+        if n.startswith('__'): raise AttributeError(n)
+        return lambda *a, **k: None
+_figs = [[_Axes()]]
+def _cur(): return _figs[-1][-1]
+def _flush(*a, **k):
+    for f in _figs:
+        for ax in f:
+            if ax.series: chan.write(json.dumps(dict(ax.o, series=ax.series, lines=ax.lines)) + '\n')
+    chan.flush(); _figs[:] = [[_Axes()]]
+class _Fig:
+    def __init__(s, f): s._f = f
+    def add_subplot(s, *a, **k): s._f.append(_Axes()); return s._f[-1]
+    def __getattr__(s, n):
+        if n.startswith('__'): raise AttributeError(n)
+        return lambda *a, **k: None
+class _Plt(types.ModuleType):
+    def figure(s, *a, **k): _figs.append([_Axes()]); return _Fig(_figs[-1])
+    def subplots(s, r=1, c=1, squeeze=True, **k):
+        f = [_Axes() for _ in range(r * c)]; _figs.append(f); a = np.empty(r * c, object); a[:] = f
+        return _Fig(f), (f[0] if r * c == 1 and squeeze else a if 1 in (r, c) and squeeze else a.reshape(r, c))
+    def subplot(s, *a, **k): _figs[-1].append(_Axes()); return _cur()
+    def gca(s): return _cur()
+    def gcf(s): return _Fig(_figs[-1])
+    show = staticmethod(_flush)
+    def __getattr__(s, n):
+        if n.startswith('__'): raise AttributeError(n)
+        ax = _cur(); return getattr(ax, {'xlabel': 'set_xlabel', 'ylabel': 'set_ylabel', 'title': 'set_title', 'xscale': 'set_xscale', 'yscale': 'set_yscale', 'xlim': 'set_xlim', 'ylim': 'set_ylim'}.get(n, n))
+plt = _Plt('matplotlib.pyplot'); _mpl = types.ModuleType('matplotlib'); _mpl.pyplot = plt; _mpl.use = lambda *a, **k: None; _mpl.rcParams = {}; _mpl.__path__ = []
+sys.modules['matplotlib'], sys.modules['matplotlib.pyplot'] = _mpl, plt
+
+# ---------- the user's files, read-only ----------
+FILES, FOLDER = job.get('files') or {}, job.get('folder')
+def _find(name):
+    want = str(name).lower(); 
+    for k in FILES:
+        if k.lower() == want: return FILES[k]
+    hit = [k for k in FILES if want in k.lower() or os.path.splitext(k.lower())[0] == os.path.splitext(want)[0]]
+    if hit: return FILES[hit[0]]
+    if FOLDER:
+        p = os.path.realpath(os.path.join(FOLDER, str(name)))
+        if p.startswith(os.path.realpath(FOLDER) + os.sep) and os.path.exists(p): return p
+        for d, _, fs in os.walk(FOLDER):
+            for f in fs:
+                if f.lower() == os.path.basename(want): return os.path.join(d, f)
+    raise FileNotFoundError(f"No file called {name!r}. Available: {', '.join(list(FILES)[:20]) or 'none'}{' and the files in the folder' if FOLDER else ''}")
+class _Col(np.ndarray):
+    """A column: a NumPy array with the few pandas habits models rely on."""
+    values = property(lambda s: np.asarray(s)); iloc = loc = property(lambda s: s)
+    def to_numpy(s, *a, **k): return np.asarray(s)
+    def std(s, axis=None, ddof=1, **k): return np.std(np.asarray(s), axis=axis, ddof=ddof)
+    def var(s, axis=None, ddof=1, **k): return np.var(np.asarray(s), axis=axis, ddof=ddof)
+    def unique(s): return np.unique(np.asarray(s))
+class Table(dict):
+    """Columns of a file by name: t['E'] or t.E, each a NumPy array."""
+    def __getattr__(s, n):
+        if n in s: return s[n]
+        raise AttributeError(f"this simple table has no {n!r} (pandas is not installed); columns, as NumPy arrays: {', '.join(map(str, s))}")
+    T = property(lambda s: s.values.T)
+    def __getitem__(s, k): return s.values[k] if isinstance(k, tuple) else Table((c, dict.__getitem__(s, c)) for c in k) if isinstance(k, list) else Table((c, v[k]) for c, v in s.items()) if isinstance(k, (np.ndarray, slice)) else dict.__getitem__(s, k)
+    columns = property(lambda s: list(s)); shape = property(lambda s: (len(s), len(s.columns))); values = property(lambda s: np.column_stack([dict.__getitem__(s, c) for c in s])); iloc = property(lambda s: s.values)
+    def __len__(s): return len(next(iter(dict.values(s)), []))
+    def to_numpy(s): return s.values
+    def head(s, n=5): return s[slice(0, n)]
+    def __str__(s): return '  '.join(map(str, s)) + ''.join('\n' + '  '.join(_fmt(v[i]) for v in dict.values(s)) for i in range(min(len(s), 30))) + (f'\n[{len(s)} rows]' if len(s) > 30 else '')
+    __repr__ = __str__
+def _table(rows, k):
+    import csv
+    r = list(csv.reader(rows, delimiter=k['sep'])) if len(k['sep']) == 1 else [l.split() for l in rows]
+    head = [str(i) for i in range(len(r[0]))] if k.get('header', 0) is None else [c.strip() for c in r.pop(0)]; t = Table()
+    for i, c in enumerate(head):
+        v = [(x[i].strip() if i < len(x) else '') for x in r]
+        try: t[c if k.get('header', 0) is not None else i] = np.array([float(q.replace(',', '.') if k.get('decimal') else q) if q else np.nan for q in v]).view(_Col)
+        except ValueError: t[c] = np.array(v, dtype=object).view(_Col)
+    return t
+def load(name, sheet=None, **k):
+    """Read a table (CSV, TSV, Excel or columns of numbers) as a table (pandas if installed); other files as text."""
+    p = '-.csv' if hasattr(name, 'read') else _find(name)
+    if isinstance(p, dict):
+        if sheet is None or isinstance(sheet, int): p = list(p.values())[sheet or 0]
+        elif sheet in p: p = p[sheet]
+        else: raise ValueError(f'Sheets: {", ".join(p)}')
+    if os.path.splitext(p)[1].lower() not in ('.csv', '.tsv', '.txt', '.dat', '.asc', '.tab', '.out', '.xy'): return open(p, encoding='utf-8', errors='replace').read()
+    import pandas as pd
+    if hasattr(pd, 'standin'): pd = None
+    txt = name.read() if hasattr(name, 'read') else open(p, encoding='utf-8-sig', errors='replace').read(); rows = [l for l in txt.splitlines() if l.strip() and not l.lstrip().startswith('#')]
+    if not k:
+        if not rows: raise ValueError('That file is empty.')
+        s = next((c for c in ('\t', ';', ',') if rows[0].count(c) and rows[0].count(c) == rows[-1].count(c)), None); k = dict(sep=s or r'\s+')
+        cells = [c.strip() for c in (rows[0].split(s) if s else rows[0].split())]
+        try: [float(c.replace(',', '.') if s == ';' else c) for c in cells if c]; k['header'] = None
+        except ValueError: pass
+        if s == ';' and re.search(r'\d,\d', txt): k['decimal'] = ','
+    if pd is None: return _table(rows, k)
+    import io
+    return pd.read_csv(io.StringIO('\n'.join(rows)), **k)
+# Without pandas, the usual ways of reading a table still work and give a Table.
+if importlib.util.find_spec('pandas') is None:
+    def _read(f, *a, sep=None, delimiter=None, sheet_name=None, **k): return load(os.path.basename(f) if isinstance(f, str) else f, sheet=sheet_name)
+    _pd = types.ModuleType('pandas'); _pd.standin = True; _pd.read_csv = _pd.read_table = _pd.read_excel = _read; _pd.NA = np.nan
+    _pd.DataFrame = lambda d=None, columns=None, **k: Table((c, np.asarray(v).view(_Col)) for c, v in (d.items() if isinstance(d, dict) else zip(columns or map(str, range(np.shape(d)[1])), np.asarray(d).T)))
+    _pd.Series = lambda v, **k: np.asarray(v).view(_Col); _pd.to_numeric = lambda v, **k: np.asarray(v, float).view(_Col)
+    def _none(n): raise AttributeError(f"pandas is not installed here, only read_csv, read_excel and DataFrame work. Use NumPy and SciPy instead of pd.{n}")
+    _pd.__getattr__ = _none; sys.modules['pandas'] = _pd
+for _n in ('loadtxt', 'genfromtxt'):
+    def _wrap(f, *a, _f=getattr(np, _n), **k): return _f(_named(f), *a, **k)
+    setattr(np, _n, _wrap)
+def _named(f):
+    if not isinstance(f, str) or os.path.exists(f): return f
+    f = _find(os.path.basename(f) if f.startswith('/') else f); return list(f.values())[0] if isinstance(f, dict) else f
+class _Lazy(types.ModuleType):
+    def __getattr__(s, n):
+        if n.startswith('__'): raise AttributeError(n)
+        m = importlib.import_module(s.__name__); return getattr(m, n)
+
+env = dict(__name__='__main__', np=np, numpy=np, math=math, plt=plt, phys=phys, convert=convert, kT=kT, gamow=gamow, sommerfeld=sommerfeld, gamow_curve=gamow_curve, load=load, FILES=FILES, FOLDER=FOLDER, pd=_Lazy('pandas'))
+_open = open
+def _user_open(f, mode='r', *a, **k):
+    if set(mode) <= set('rbt'):
+        try: f = _named(f)
+        except FileNotFoundError:
+            if not os.path.isabs(f): raise
+    return _open(f, mode, *a, **k)
+env['open'] = _user_open
+def _fmt(v):
+    import numbers
+    return f'{v:.8g}' if isinstance(v, numbers.Real) and not isinstance(v, (bool, numbers.Integral)) else str(v)
+src = job['code']
+try:
+    np.set_printoptions(precision=6, suppress=False, linewidth=140, threshold=60)
+    try: tree = ast.parse(src)
+    except SyntaxError as e: print(f'SyntaxError on line {e.lineno}: {e.msg}'); sys.exit(1)
+    last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
+    exec(compile(tree, 'code', 'exec'), env)
+    if last is not None:
+        v = eval(compile(ast.Expression(last.value), 'code', 'eval'), env)
+        if v is not None and not isinstance(v, (_Axes, _Fig)) and not (isinstance(v, (list, tuple)) and v and isinstance(v[0], _Axes)): print(', '.join(map(_fmt, v)) if isinstance(v, tuple) else _fmt(v))
+    _flush()
+except SystemExit: raise
+except BaseException as e:
+    sys.stdout.flush(); tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'code']; _flush()
+    print(f"{type(e).__name__}{f' on line {tb[-1].lineno}' if tb else ''}: {e}"); sys.stdout.flush(); sys.exit(1)

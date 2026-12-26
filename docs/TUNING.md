@@ -1,0 +1,100 @@
+# What we tuned for Qwen4 and Muse, and what it gave
+
+Everything here was measured on one machine: a Mac with an Apple M4 and 24 GB of memory, in December 2026. Most numbers come from one or a few runs, so read them as a guide, not as a benchmark. The settings live in `profiles/<model>/` (`profile.json`, `prompt.md`, `start.sh`) and `prompts/`.
+
+## The two models
+
+| | Qwen4 35B A3B | Muse Glimmer 1.5 30B |
+|---|---|---|
+| Files | GSQ-RCO IQ3_XXS (15.5 GB) and an n-gram table (21.8 GB, stays on the SSD) | GSQ-RCO IQ3_XXS (12.6 GB) and a DFlash drafter (1.9 GB) |
+| Reads / writes | about 239 / 33 tokens/s | about 56 / 13 tokens/s |
+| Good at | everyday questions, search, long jobs | proofreading, checking another answer, Italian |
+| Watch out for | reaches for tools too often, adds unasked side remarks, mixes up units | slow to read; drafts whole texts while thinking |
+
+Only one fits in memory at a time, so the app loads one and switches when you ask. A second opinion loads the other model, checks the answer, and brings the first one back (about 37 s in one test, 10.5 s of it loading).
+
+## Test questions, before and after
+
+`node tests/run.mjs` asks short questions from real use (rewriting, translation, units, documents, papers, plots, fits) and checks each answer automatically.
+
+| | Before | After |
+|---|---|---|
+| Qwen4, time for the same 21 questions | 324 s | 155 s |
+| Qwen4, tokens written (21 before, 22 after) | 9,326 | 4,226 |
+| Muse, time for the same 21 questions | 872 s | 545 s |
+| Muse, tokens written (21 before, 22 after) | 7,839 | 5,654 |
+| Passed at the end | | 22 of 22 on both |
+
+The published version has 23 questions. Muse passed 22 of them (624 s): the miss was a correct answer that searched the web when it did not need to. Qwen4 passed all 22 of the earlier set (168 s), and then the 7 that later changes touched, including the new one.
+
+Before the changes, 17 (Qwen4) and 19 (Muse) of 21 passed, but some of those failures were checks that were too strict and were corrected later. The real gain is in time and in fewer unneeded words, more than in the pass count.
+
+| Single questions | Qwen4 before → after | Muse before → after |
+|---|---|---|
+| Gamow peak of 14N(p,γ)15O | 42 → 4 s | 166 → 18 s |
+| kT at 0.2 GK | | 52 → 11 s |
+| Two recent papers on a topic | | 139 → 52–91 s |
+| Straight-line fit of a file | | 63 → 34 s |
+
+## System prompt
+
+- **Short, and never changing.** The shared part and the model's part together are 1,300 to 1,600 characters. The engine can then keep its reading of them on disk. Anything that changes (the date, project instructions, rules for one kind of task) goes at the end of the user's message.
+- **Rules only when needed.** How to write a live plot, how to rewrite, how to translate and how to list errors are added only when the words of the message ask for it (`prompts/*.md`, chosen in `lib/prompts.mjs`; English and Italian). The plot instructions alone would add about 1,100 characters to every message.
+- **"Stop when the question is answered."** Asking for no notes, tips or offers was the most useful single line for Qwen4, whose extra remarks were where most of its mistakes were.
+- **Rewriting.** The rule names the things that must survive: numbers with units, how sure a statement is, and its tense. "Was disfavoured" had turned into "is disfavoured" before. When shortening, giving the word count of the original and a limit (60% of it) worked; "make it shorter" alone did not.
+- **Different tool rules per model.** Qwen4 is told when not to use tools and to check the size of a result (MeV or keV, GK or MK). Muse is told that tools cost time, to search once, and not to open a page only to confirm.
+- **"State only numbers that the code printed."** Added after Muse printed the right curve and then named a wrong peak from memory.
+
+## Tools
+
+- **Physics helpers instead of formulas.** `convert`, `kT`, `gamow('14N(p,g)15O', '16 MK')` and `sommerfeld` are ready in Python and in live plots. The reaction is given as text because a model once passed the product nucleus instead of the target and got 217 keV instead of 27.
+- **A curve, not only numbers.** Asked to plot three Gamow peaks, Qwen4 rebuilt the formula, applied 2π twice and used up all its tool steps. (It did say that its plot should not be trusted.) With `gamow_curve`, which returns the points to draw, it needs one step.
+- **Python that forgives.** Usual ways of opening an attached file and older NumPy names all work, since each failed call costs a small model a full extra round.
+- **Search results that answer by themselves.** Papers are ranked by matching words and returned with nearly complete abstracts, so opening pages is rarely needed.
+- **Checks without a model.** After a rewrite, numbers and units are compared with the original. Links are compared with what the tools returned. This costs no time and catches what a prompt cannot guarantee.
+
+## Sampling and thinking
+
+- **Qwen4 at temperature 0.6** in this app. The engine's own setting of 1.0 made it chattier and more inventive. Muse stays at 1.0.
+- **Thinking has a limit**: 256 tokens at Light, 1,500 at Medium, 6,000 at Deep. Without one, a model can spend its whole allowance before answering.
+- **Muse and rewriting**: it wrote the full text once while thinking and again as the answer. At Light it now gets 24 tokens of thinking for a translation, 60 for a rewrite and 90 for shortening a brief text.
+- **Empty date in the chat template** (`"template": {"current_date": ""}`): Muse's template puts the date at the very top, which would make yesterday's saved reading useless.
+
+## Saved reading
+
+After the engine has read the instructions, or the instructions and a document, its state is written to `data/cache` and loaded back when a chat starts with the same text. The first message with a journal paper took 57 s to the first word on Qwen4; the same paper in a new chat took 0.7 s. The instructions are saved separately, so a new document costs only its own reading. For Muse that cut the wait on a new document from 28 s to 3.5 s.
+
+It needs `--slot-save-path` (the app adds it), and an exact match from the first character, which is why the prompt must not change during the day.
+
+## Engine settings
+
+Both start scripts use llama.cpp with `--parallel 1` (one user, so the whole context is yours), all layers on the GPU (`-ngl 99`), `--cache-ram 512` and `--ctx-checkpoints 4` to keep memory in check.
+
+**Qwen4**
+- `--ple … --lazy-mode on -ot per_layer_token_embd=CPU`: the 21.8 GB table stays on the SSD and is read as needed. This is what makes the model usable with 24 GB.
+- `--spec-type draft-mtp --spec-draft-n-max 2`: writes at 33–36 tokens/s instead of 28–30, but reads at 186–232 instead of 255–290. Turn it off with `MTP=0` if you mostly read long documents.
+- Speed hardly changes with context length: 36 tokens/s at 1,000 tokens and 34 at 60,000.
+
+**Muse**, average writing speed in short tests:
+
+| Engine | tokens/s |
+|---|---|
+| llama.cpp, GSQ-RCO 3-bit, no drafter | 7.7 |
+| … drafting 3 / 5 / **7** / 15 tokens | 10.3 / 11.8 / **12.2** / 7.8 |
+| llama.cpp, INT4, drafting 7 (16K context only) | 12.4 |
+| Meta's own engine, INT4, with / without drafter | 13.0 / 6.4 |
+| MLX, with / without drafter | 8.3 / 9.8 |
+
+Seven drafted tokens was best. Fifteen was no better than none, because most guesses were thrown away. Meta's engine was slightly faster, but llama.cpp was kept: its model file is smaller (12.6 against 15.7 GB) and it can save its reading.
+
+**Context size**: the app starts at 32K, which leaves more memory for other programs. 64K works for both and is what coding agents need.
+
+## Known limits
+
+- Qwen4 can still add a wrong side remark, mostly in LaTeX how-tos.
+- The number check covers rewritten text, and the link check covers links. Neither checks facts; the second opinion is for that. It caught a planted wrong half-life in a test.
+- Memory gets tight: 8 to 25% was free with a model loaded.
+
+## If you change the model
+
+Run `node tests/run.mjs` with the new model and read the answers of what fails. In our experience these are worth checking first: does it use tools when it should not, does it keep to the length, does it draft the answer twice while thinking, and how fast does it read (this decides `limits.inline`).

@@ -1,0 +1,1 @@
+Write a compact summary of this whole conversation so it can continue without the earlier messages. Keep: the goal, decisions, key facts and numbers with units, sources with links, document names and page numbers, and open questions. Use short bullet points, at most 400 words. Do not call tools.

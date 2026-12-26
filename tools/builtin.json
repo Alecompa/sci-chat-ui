@@ -1,0 +1,112 @@
+[
+  {
+    "name": "web_search",
+    "description": "Search the web. Returns titles, links and excerpts.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "What to look for, as a short phrase"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "search_papers",
+    "description": "Search physics papers in the user's Zotero library, INSPIRE, OpenAlex and arXiv, best match first. Returns titles, authors, journal, link and abstract.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Key words, or INSPIRE syntax such as \"a Basilico and t CNO\""
+        },
+        "newest": {
+          "type": "boolean",
+          "description": "true for the last three years only"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "open_page",
+    "description": "Read a web page or online PDF whose link came from a search or the user.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Full link"
+        },
+        "find": {
+          "type": "string",
+          "description": "What you need from it; the best matching passages are returned"
+        }
+      },
+      "required": [
+        "url",
+        "find"
+      ]
+    }
+  },
+  {
+    "name": "search_documents",
+    "description": "Search the user's attached documents and folder. Returns passages with page numbers.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words likely to appear in the text"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "read_document",
+    "description": "Read pages of one document or folder file in order.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "string",
+          "description": "Document name"
+        },
+        "pages": {
+          "type": "string",
+          "description": "For example \"3\" or \"5-7\""
+        }
+      },
+      "required": [
+        "document",
+        "pages"
+      ]
+    }
+  },
+  {
+    "name": "run_python",
+    "description": "Run Python. np, scipy and plt (matplotlib, drawn in the chat) work as usual. Also ready: convert(15.7,'MK','K') for any units; kT('0.2 GK') in keV; gamow('14N(p,g)15O','0.2 GK') gives (peak, width) in keV; E, y = gamow_curve('14N(p,g)15O','0.2 GK') gives the curve to plot, E in keV; sommerfeld('14N(p,g)15O',E_keV) is 2*pi*eta; phys.hbarc_MeV_fm, phys.u_MeV, phys.NA …; load('file.csv') reads an attached table. No network, no writing.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Python; print what you need"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
+  }
+]

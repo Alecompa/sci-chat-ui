@@ -1,0 +1,7 @@
+{
+  "defaultModel": "qwen4-35b-a3b",
+  "context": 32768,
+  "contextSizes": [16384, 32768, 65536],
+  "savedReadingGB": 12,
+  "agentContext": 65536
+}

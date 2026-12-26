@@ -1,0 +1,74 @@
+# Changing the model, the prompts, the tools or the engine
+
+Restart the app after a change, except for prompt texts: those count from the next message.
+
+| You want to change | Edit |
+|---|---|
+| What every model is told | `prompts/system.md` |
+| What one model is told on top of that | `profiles/<model>/prompt.md` |
+| Rules added only for some tasks | `prompts/rewrite.md`, `translate.md`, `shorten.md`, `list.md`, `snippet.md` |
+| The second opinion, the summary | `prompts/review.md`, `prompts/summary.md` |
+| How a tool is described, or switch one off | `tools/builtin.json` |
+| Add a tool | a new file in `tools/` |
+| Temperature, thinking limits, document limits, colour | `profiles/<model>/profile.json` |
+| How the engine starts | `profiles/<model>/start.sh` |
+| Default model, context sizes, disk space for saved reading | `config.json` |
+| Where files are on this computer, ports, keys | `local.env` (copy `local.env.example`) |
+
+`prompts/shorten.md` has two lines: the first is always used, the second only for texts over 20 words, with `{words}` and `{limit}` filled in. Which words in a message call for which rule is in `lib/prompts.mjs` (`RE`), for English and Italian.
+
+## Add a model on llama.cpp
+
+1. Copy `profiles/qwen4-35b-a3b` to `profiles/my-model`. The folder name is the model's id: use small letters, digits, dots and dashes.
+2. In `start.sh`, set the path of your GGUF file, set `--alias my-model` (the same as the folder name), and remove the options that belong to Qwen4 (`--ple`, `--lazy-mode`, `-ot`, `--spec-type`). Keep `"$@"` at the end: the app uses it for saved reading.
+3. In `profile.json`, change `name`, `about`, `color` (light and dark), and remove `download` and `pi`.
+4. Start the app, choose the model, and run the test questions: `node tests/run.mjs`.
+5. Adjust `prompt.md` and `profile.json` to what you see.
+
+To take a model out, delete its folder or put `_` in front of its name.
+
+## Use another engine
+
+Ollama, LM Studio, MLX, vLLM or a server elsewhere: copy `profiles/_example-other-engine` to a name without `_`, then set `engine.url` and `engine.model`.
+
+```json
+"engine": { "type": "openai", "url": "http://127.0.0.1:11434/v1", "model": "name-on-that-server", "context": 32768 }
+```
+
+The app then uses whatever runs at that address. Add `"start": "start.sh"` if the app should start it itself; the script gets `PORT` and `CTX`. For a server that needs a key, put the key in `local.env` and its name in the profile: `"keyEnv": "MY_SERVER_KEY"`. Extra fields for each request go in `"request": {}`.
+
+Only llama.cpp has saved reading, exact context shares, reading progress and thinking limits. With other engines the app works without them and estimates the shares. This path is tested with a stand-in server, not with each of these programs.
+
+If the address is not on your own computer, your messages and documents go there.
+
+## `profile.json`
+
+| Field | Meaning |
+|---|---|
+| `order` | Place in the list. The second opinion comes from the first other model in the list. |
+| `efforts`, `effort` | Thinking levels the model has (`off`, `low`, `medium`, `high`), and the one to start with |
+| `thinking` | Most tokens it may think, per level |
+| `rewriteThinking` | Smaller limits for rewriting at the lowest level, for models that draft the text twice. Leave it out otherwise. |
+| `sampling` | Sent with each message, for example `{ "temperature": 0.6 }`. What is not here is up to `start.sh`. |
+| `template` | Values for the model's chat template |
+| `limits.inline` | Documents up to this many tokens are sent whole; longer ones are searched. Roughly the reading speed times the seconds you are willing to wait. |
+| `limits.results` | Tokens for one tool result |
+| `limits.review` | Characters of material for a second opinion |
+| `speed` | Tokens per second, used for the first time estimates |
+| `tools` | Names of the tools this model gets; all if left out |
+| `pi` | Name of the model in [pi](https://github.com/earendil-works/pi), for the **Open pi** button. The button is hidden if no model has one. |
+
+## Add a tool
+
+Copy `tools/_example-decay.mjs` to `tools/my-tool.mjs` and change it. It needs a `name`, a `description` that tells the model when to use it, `parameters`, and a `run` function that returns text. Your tool runs with your full rights, unlike the calculations, which are locked in. Keep the list short: each tool makes the instructions longer, and small models choose badly among many.
+
+## Other hardware
+
+The included setup is for an Apple silicon Mac with 24 GB. As a rule, macOS lets the GPU use about two thirds to three quarters of the memory, and the context needs some of it.
+
+- **Less memory (16 GB):** choose a smaller model, 8 to 10 GB at most, and set `context` to 16384 in `config.json`.
+- **More memory (32 GB or more):** use a larger or less compressed file of the same models, and add sizes such as 131072 to `contextSizes`. With enough memory you can raise `--cache-ram`.
+- **A faster chip:** raise `limits.inline`, since longer documents can be read whole in the same time.
+- **Linux or Windows:** not supported as it is. Reading PDFs and scans, the folder window and the locked-in Python all use parts of macOS. The chat itself is plain Node, so it is a starting point.
+
+Another build of llama.cpp: set `LLAMA_SERVER` in `local.env`. Saved reading from the old build is dropped and made again.

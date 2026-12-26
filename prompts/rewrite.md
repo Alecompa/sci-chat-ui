@@ -1,0 +1,1 @@
+Return only the finished text, in the format of the original (LaTeX stays LaTeX, without a code fence). Do not add anything that is not in it. Every number you keep must be identical, with its unit. Keep how sure each statement is and its tense: "may", "suggests", "expected", "was" must not turn into "is" or "shows".

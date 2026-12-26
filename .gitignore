@@ -1,0 +1,10 @@
+# Private: chats, documents, settings, saved reading
+/data/
+local.env
+# Large, or made by setup.sh
+/models/
+tools/llama.cpp-*/
+/python/
+__pycache__/
+.DS_Store
+*.part

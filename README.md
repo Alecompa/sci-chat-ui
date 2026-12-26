@@ -1,0 +1,131 @@
+# sci-chat-ui
+
+**A private AI chat for scientists that runs entirely on your Mac.** Ask everyday research questions, and get answers whose numbers you can trace, check and plot, without sending your data to anyone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plot-dark.png">
+  <img alt="A fit of a resonance scan: data with error bars, the fitted curve, and the parameters with their uncertainties" src="docs/images/plot-light.png">
+</picture>
+
+Language models are handy for the small jobs of a working day: a quick fit, a unit conversion, a paragraph to shorten, two recent papers on a topic. But they run on someone else's computer, they state wrong numbers with confidence, and you rarely see where a number came from. This project is a small answer to all three.
+
+- **Private.** The models run on your own machine. There is no account and no tracking, and your documents, data and chats stay on your disk. Only search words leave it, and only while Web is on.
+- **Traceable.** Calculations run as Python code instead of in the model's head. The code and its output are one click away.
+- **Checked.** Numbers, units and links are compared automatically, and a second model can review an answer.
+- **Good to look at.** Plots, maths and live graphics appear in the conversation, in light and dark.
+
+It is made for simple, frequent questions. It does not replace your analysis code, and small local models do make mistakes, which is why the checks are there.
+
+## Results you can check
+
+<table>
+<tr>
+<td width="50%"><img alt="The Python code of a fit, opened above its plot" src="docs/images/code.png"></td>
+<td width="50%"><img alt="Fit results, and below them a second opinion from another model that says: Looks right" src="docs/images/second-opinion.png"><br><br><img alt="A shortened sentence, with a line below that says which number was left out" src="docs/images/numbers.png"></td>
+</tr>
+</table>
+
+- **Every calculation is open.** Click "Ran a calculation" to read the exact code and what it printed, and copy the data behind a plot.
+- **Units and constants are built in.** `convert`, `kT` and the Gamow window come from tested helpers, so the model need not remember formulas or constants.
+- **Numbers survive a rewrite.** After shortening or translating, each number and unit is compared with the original, and you see what changed or was left out. This check uses no AI.
+- **Links are checked.** A link that no search or document returned is flagged. BibTeX comes from INSPIRE or the DOI, not from the model.
+- **A second opinion.** The other model reads the question, the sources and the answer, recalculates if needed, and lists problems.
+- **Answers from documents give page numbers.**
+
+**And repeatable.** The model files, the engine and the Python packages have fixed versions, and `setup.sh` checks the models and the engine against known checksums, so a colleague gets the same setup. A set of test questions with known answers shows whether a change of model or prompt made things better or worse. The wording of an answer can still differ from one run to the next; the code it ran is what you can run again.
+
+## Graphics in the conversation
+
+![A damped oscillation with sliders for frequency and damping](docs/images/live.png)
+
+Ask for a plot and it is drawn in the chat, with error bars, axes and a legend. Ask for something to drag, and you get sliders.
+
+## Literature
+
+![Two recent papers, each with a one-sentence summary and a link](docs/images/papers.png)
+
+It searches your Zotero library, INSPIRE, OpenAlex and arXiv, answers from the abstracts, and copies BibTeX. PDFs, scans, Word, Excel, notebooks, LaTeX and data files can be attached, and a folder can be searched without ever being changed. A paper that was read once opens again in about a second.
+
+## See what fills the context
+
+![The context bar in five colours, with the tokens of each part](docs/images/context.png)
+
+A coloured bar shows how much of the model's memory is taken by the system prompt, documents, your messages, replies and tools. There are also projects with their own instructions and files, a queue for long jobs, and a searchable list of chats.
+
+## Two models, tuned
+
+The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B** (fast, for everyday questions) and **Muse Glimmer 30B** (slower and more careful, for proofreading and checking). Models, prompts, tools and the engine are plain files:
+
+- [docs/ADAPT.md](docs/ADAPT.md): use another model, engine or Mac, change what the models are told, add a tool.
+- [docs/TUNING.md](docs/TUNING.md): what we tuned for these two, why, and the measured gain.
+
+## Set it up
+
+You need a Mac with an Apple chip, 24 GB of memory and about 55 GB of free disk space for both models (Muse alone: 15 GB, Qwen4 alone: 37 GB), and [Node](https://nodejs.org) 24 or newer (`brew install node`).
+
+```bash
+git clone https://github.com/Alecompa/sci-chat-ui.git
+cd sci-chat-ui
+./setup.sh
+./start-chat.command
+```
+
+`setup.sh` makes the app's own Python, and fetches the tested build of [llama.cpp](https://github.com/ggml-org/llama.cpp) and the two models from Hugging Face. It asks before each download, checks every file, and can be stopped and run again. You can say no to a model and use only the other. `./setup.sh check` only shows what is missing.
+
+Then open http://127.0.0.1:8090, choose a model at the top right and press Start. Closing the Terminal window stops the chat and frees the memory.
+
+Have other models, a different Mac, or Ollama or LM Studio already running? [docs/ADAPT.md](docs/ADAPT.md) explains each case.
+
+## What leaves your Mac
+
+The models run on your computer. This is all that goes out:
+
+- With **Web** on: search words, to Exa (then Parallel or Wikipedia if it does not answer), and requests for the pages it opens.
+- With Web on, for paper searches: search words, to INSPIRE, OpenAlex and arXiv. Zotero is read on your disk.
+- When you press **BibTeX**: the paper's identifier, to INSPIRE or doi.org.
+
+If you add a model that runs on another server, your messages and documents go to that server.
+
+Live plots and calculations have no network. Calculations cannot write or delete anything, and can read only the attached files and the chosen folder. Folders are never changed; hidden files and files that look like keys or passwords are skipped. The page can be opened only from your own computer.
+
+Chats, documents and settings are in `data/`, which Git ignores. Copy that folder to back them up.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `profiles/<model>/` | One folder per model: settings, prompt, start script |
+| `prompts/` | What the models are told: shared instructions and rules for some tasks |
+| `tools/` | Descriptions of the built-in tools, and tools of your own |
+| `config.json`, `local.env` | General settings, and settings for this computer |
+| `server.mjs` | The local server |
+| `lib/profiles.mjs`, `prompts.mjs` | Read the files above and decide which rules a message needs |
+| `lib/engine.mjs` | Starts, stops and watches the engine |
+| `lib/chat.mjs` | The reply loop, read-ahead, context shares, summaries, second opinions |
+| `lib/cache.mjs` | Saved reading, so that documents open again at once |
+| `lib/tools.mjs`, `net.mjs`, `zotero.mjs`, `bibtex.mjs` | Web and paper search, page reading, document search |
+| `lib/python.mjs`, `lib/py/run.py` | Calculations in a macOS sandbox, with units and charts |
+| `lib/docs.mjs`, `xlsx.mjs`, `ocr.js`, `folders.mjs` | Text from files, scans and folders |
+| `lib/check.mjs` | Compares numbers and links, without a model |
+| `lib/jobs.mjs`, `pi.mjs`, `store.mjs` | The queue, the Open pi button, the database |
+| `public/` | The page. `rich.js` draws Markdown, maths and charts; `phys.js` holds units and constants |
+
+There is nothing to build, and no packages to install for the app itself.
+
+## Tests
+
+```bash
+node tests/app.mjs
+```
+
+checks the app with a stand-in engine in under a minute; no model needed.
+
+```bash
+node tests/run.mjs
+```
+
+asks the running model 23 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
+
+## Built with
+
+[llama.cpp](https://github.com/ggml-org/llama.cpp), models by Qwen and Meta in the GSQ-RCO versions by [ISTA-DASLab](https://huggingface.co/ISTA-DASLab), and [KaTeX](https://katex.org), [marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify) and [highlight.js](https://highlightjs.org), whose licences are in `public/vendor/`.

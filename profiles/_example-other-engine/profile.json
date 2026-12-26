@@ -1,0 +1,12 @@
+{
+  "name": "My other model",
+  "order": 9,
+  "about": "Served by Ollama, LM Studio, MLX, vLLM or anything else with an OpenAI-style address.",
+  "color": ["#4a4fb5", "#a3a6ff"],
+  "engine": { "type": "openai", "url": "http://127.0.0.1:11434/v1", "model": "the-name-that-server-uses", "context": 32768 },
+  "efforts": ["low"],
+  "effort": "low",
+  "sampling": { "temperature": 0.6 },
+  "limits": { "inline": 6000, "results": 1200, "review": 8000 },
+  "speed": { "read": 200, "write": 20 }
+}

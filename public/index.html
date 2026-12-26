@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local chat</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/vendor/katex.min.css"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside id="side" aria-label="Conversations">
+  <div class="side-top">
+    <button id="new" class="btn wide" title="New chat (⌘⇧O)"><svg><use href="#i-plus"/></svg>New chat</button>
+    <label class="find"><svg><use href="#i-find"/></svg><input id="find" type="search" placeholder="Search chats" aria-label="Search chats"></label>
+  </div>
+  <div id="projects" aria-label="Projects"></div>
+  <nav id="chats"></nav>
+  <div class="side-end"><button id="open-queue" class="btn ghost"><svg><use href="#i-queue"/></svg>Queue<small id="queue-count"></small></button><button id="open-prefs" class="btn ghost"><svg><use href="#i-gear"/></svg>Settings</button></div>
+</aside>
+<div id="shade"></div>
+<main>
+  <header>
+    <button id="menu" class="btn icon" aria-label="Show or hide conversations"><svg><use href="#i-side"/></svg></button>
+    <h1 id="title">New chat</h1>
+    <button id="pi" class="btn ghost" aria-haspopup="dialog" popovertarget="pi-pop" title="Open pi, the coding agent, in Terminal"><svg><use href="#i-term"/></svg><span>Open pi</span></button>
+    <button id="engine" class="engine" aria-haspopup="dialog" aria-expanded="false" popovertarget="panel"><i class="dot"></i><span id="engine-name"></span><small id="engine-state"></small><svg><use href="#i-down"/></svg></button>
+  </header>
+  <div id="panel" popover aria-label="Engine"></div>
+  <div id="pi-pop" popover aria-label="Open pi"></div>
+  <div id="scroll"><div id="log" aria-live="off"></div><button id="bottom" class="btn icon" hidden aria-label="Jump to the latest message"><svg><use href="#i-arrow-down"/></svg></button></div>
+  <footer>
+    <div id="notice" hidden role="status"></div>
+    <form id="form">
+      <button type="button" id="ctx" popovertarget="ctx-pop" aria-label="Context use"><span class="bar" id="ctx-bar"></span><span id="ctx-text"></span><span id="ctx-key"></span></button>
+      <div id="chips"></div>
+      <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <div class="tools">
+        <button type="button" id="attach" class="btn icon" aria-label="Attach documents" title="Attach documents" popovertarget="attach-pop"><svg><use href="#i-clip"/></svg></button>
+        <button type="button" id="web" class="btn toggle" aria-pressed="true" title="Let the model search the web and open pages"><svg><use href="#i-web"/></svg>Web</button>
+        <label class="pick" title="More thinking is slower and more careful. Changing it makes the model re-read the chat once."><svg><use href="#i-think"/></svg>Thinking<select id="effort" aria-label="Thinking"></select></label>
+        <span class="gap"></span>
+        <button id="send" class="btn primary icon" aria-label="Send"><svg><use href="#i-up"/></svg></button>
+      </div>
+    </form>
+    <div id="ctx-pop" popover></div><div id="attach-pop" popover></div>
+    <input id="file" type="file" multiple hidden>
+  </footer>
+  <div id="drop" hidden><p>Drop to attach</p></div>
+</main>
+<dialog id="prefs"><form method="dialog"><h2>Settings</h2>
+  <label>About you and how you like answers<textarea id="about" rows="5" placeholder="For example: experimental nuclear astrophysicist. Use SI units and keV. Keep answers short."></textarea><small>Added to every chat. Stays on this Mac.</small></label>
+  <label>Exa search key (optional)<input id="exa" type="password" autocomplete="off" placeholder=""><small>Search works without a key, with a small free limit; it then switches to Parallel. A free key from dashboard.exa.ai raises the limit. It is stored on this Mac.</small></label>
+  <div class="field"><b>Saved reading</b><div class="line"><span id="cache-use"></span><span class="gap"></span><label class="inline">Keep up to<select id="cache-gb"><option value="0">none</option><option value="5">5 GB</option><option value="12">12 GB</option><option value="25">25 GB</option><option value="50">50 GB</option></select></label><button type="button" class="btn small" id="cache-clear">Clear</button></div><small>What the models have already read, so that documents reopen at once. The oldest are removed first.</small></div>
+  <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="save" id="save-prefs">Save</button></div></form></dialog>
+<dialog id="project"><form method="dialog"><h2 id="project-title"></h2>
+  <label>Name<input id="project-name" autocomplete="off" placeholder="For example: 14N(p,γ) run"></label>
+  <label>Instructions<textarea id="project-text" rows="4" placeholder="Anything the model should know in every chat of this project."></textarea></label>
+  <div class="field"><b>Documents</b><div id="project-docs" class="picked"></div><small>Attached to each new chat in this project.</small></div>
+  <label>Folder<span class="with"><input id="project-folder" autocomplete="off" spellcheck="false" placeholder="None"><button type="button" class="btn" id="project-pick">Choose…</button></span><small>The model can search and read the files in it. It cannot change them.</small></label>
+  <p class="fail" id="project-fail" hidden></p>
+  <div class="row"><button class="btn ghost" value="delete" id="project-delete" type="button">Delete project</button><span class="gap"></span><button class="btn" value="cancel">Cancel</button><button class="btn primary" type="button" id="project-save">Save</button></div></form></dialog>
+<dialog id="queue"><form method="dialog"><h2>Queue</h2>
+  <p class="lead">Long work runs here one item at a time, each in its own chat. Your own messages always go first.</p>
+  <div id="queue-list"></div>
+  <details id="queue-new"><summary>Add work</summary>
+    <label>What to do<textarea id="queue-text" rows="4"></textarea></label>
+    <div class="field"><b>Documents</b><div id="queue-docs" class="picked"></div></div>
+    <div class="line"><label>Model<select id="queue-model"></select></label><label>Thinking<select id="queue-effort"></select></label><label class="tick"><input type="checkbox" id="queue-each" checked>One chat per document</label></div>
+    <p class="fail" id="queue-fail" hidden></p>
+    <div class="row"><button type="button" class="btn primary" id="queue-add">Add to queue</button></div></details>
+  <div class="row"><button type="button" class="btn ghost" id="queue-clear">Clear finished</button><span class="gap"></span><button type="button" class="btn" id="queue-run"></button><button class="btn" value="cancel">Close</button></div></form></dialog>
+<dialog id="ask"><form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><input id="ask-input" hidden autocomplete="off"><select id="ask-select" hidden></select><div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="ask-ok"></button></div></form></dialog>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-queue" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h6"/><path d="m13 13 4 2-4 2z"/></symbol><symbol id="i-folder" viewBox="0 0 20 20"><path d="M3 6a1.500 1.500 0 0 1 1.500-1.500H8l1.700 2h5.800A1.500 1.500 0 0 1 17 8v6a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14Z"/></symbol><symbol id="i-check" viewBox="0 0 20 20"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></symbol>
+  <symbol id="i-review" viewBox="0 0 20 20"><path d="M4 5h8M4 9h5M4 13h4"/><circle cx="13" cy="12" r="3"/><path d="m15.200 14.200 2.300 2.300"/></symbol><symbol id="i-cite" viewBox="0 0 20 20"><path d="M7 4H5.500A1.500 1.500 0 0 0 4 5.500v9A1.500 1.500 0 0 0 5.500 16H7M13 4h1.500A1.500 1.500 0 0 1 16 5.500v9a1.500 1.500 0 0 1-1.500 1.500H13M8 8h4M8 12h4"/></symbol>
+  <symbol id="i-term" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="m6 8 2.500 2L6 12M11 12.500h3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol><symbol id="i-find" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol><symbol id="i-side" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></symbol>
+  <symbol id="i-down" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol><symbol id="i-arrow-down" viewBox="0 0 20 20"><path d="M10 4v12M5 11l5 5 5-5"/></symbol><symbol id="i-up" viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 20 20"><rect x="6" y="6" width="8" height="8" rx="1" fill="currentColor"/></symbol><symbol id="i-clip" viewBox="0 0 20 20"><path d="m15.5 9.5-5.6 5.6a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3l-5.9 5.9a1.2 1.2 0 0 1-1.7-1.7L12 6.3"/></symbol>
+  <symbol id="i-web" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c5 5 5 9 0 14M10 3c-5 5-5 9 0 14"/></symbol><symbol id="i-think" viewBox="0 0 20 20"><path d="M7.5 15h5M8.5 17.5h3M10 2.5a5 5 0 0 0-3 9c.6.5.8 1 .8 1.5h4.400c0-.5.2-1 .8-1.500a5 5 0 0 0-3-9Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 20 20"><rect x="7" y="7" width="9" height="9" rx="1.500"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></symbol><symbol id="i-redo" viewBox="0 0 20 20"><path d="M15.500 7.500A6 6 0 1 0 16 11M16 4v4h-4"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 20 20"><path d="m4 16 .8-3.500L13 4.300l2.700 2.700-8.200 8.200L4 16Z"/></symbol><symbol id="i-x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol><symbol id="i-pin" viewBox="0 0 20 20"><path d="M7 3h6l-1 6 3 3H5l3-3-1-6ZM10 12v5"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 20 20"><path d="M5 3h6l4 4v10H5zM11 3v4h4"/></symbol><symbol id="i-calc" viewBox="0 0 20 20"><path d="m6 6-4 4 4 4M14 6l4 4-4 4M11.500 4l-3 12"/></symbol><symbol id="i-save" viewBox="0 0 20 20"><path d="M10 3v9M6 9l4 4 4-4M4 16h12"/></symbol>
+</svg>
+<script src="/vendor/marked.js"></script><script src="/vendor/purify.min.js"></script><script src="/vendor/katex.min.js"></script><script src="/vendor/mhchem.min.js"></script><script src="/vendor/highlight.min.js"></script><script src="/vendor/hl-latex.js"></script><script src="/vendor/hl-fortran.js"></script><script src="/vendor/hl-julia.js"></script><script src="/vendor/hl-matlab.js"></script>
+<script src="/phys.js"></script><script src="/rich.js"></script><script src="/app.js"></script>
+</body></html>
