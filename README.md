@@ -129,3 +129,7 @@ asks the running model 23 short questions and checks the answers. Run it after c
 ## Built with
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp), models by Qwen and Meta in the GSQ-RCO versions by [ISTA-DASLab](https://huggingface.co/ISTA-DASLab), and [KaTeX](https://katex.org), [marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify) and [highlight.js](https://highlightjs.org), whose licences are in `public/vendor/`.
+
+## Licence
+
+[MIT](LICENSE): use it, change it and share it, keeping the copyright notice. The libraries in `public/vendor/`, the engine and the models have their own licences.
