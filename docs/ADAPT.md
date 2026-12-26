@@ -14,6 +14,8 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | Temperature, thinking limits, document limits, colour | `profiles/<model>/profile.json` |
 | How the engine starts | `profiles/<model>/start.sh` |
 | Default model, context sizes, picture size, disk space for saved reading | `config.json` |
+| How figures look | `lib/py/matplotlibrc` (dark-mode colours: `DARK` in `public/rich.js`) |
+| Python libraries | `requirements.txt`, see below |
 | Where files are on this computer, ports, keys | `local.env` (copy `local.env.example`) |
 
 `prompts/shorten.md` has two lines: the first is always used, the second only for texts over 20 words, with `{words}` and `{limit}` filled in. Which words in a message call for which rule is in `lib/prompts.mjs` (`RE`), for English and Italian.
@@ -63,6 +65,13 @@ If the address is not on your own computer, your messages and documents go there
 ## Add a tool
 
 Copy `tools/_example-decay.mjs` to `tools/my-tool.mjs` and change it. It needs a `name`, a `description` that tells the model when to use it, `parameters`, and a `run` function that returns text. Your tool runs with your full rights, unlike the calculations, which are locked in. Keep the list short: each tool makes the instructions longer, and small models choose badly among many.
+
+## Add a Python library
+
+1. Install it into the app's own Python: `python/bin/python3 -m pip install NAME`, and add it with its version to `requirements.txt`.
+2. Name it in the description of `run_python` in `tools/builtin.json`, or the models will not think of it. Keep that text short, with the physics functions first: when a list of libraries pushed them down, Qwen4 began to guess units.
+
+Code cannot write files, use the network or start other programs, so a library that needs one of these will not work. A run may take 30 seconds and 2.5 GB of memory. Without matplotlib, simple charts are still drawn by the app itself.
 
 ## Other hardware
 

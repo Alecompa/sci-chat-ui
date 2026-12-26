@@ -22,10 +22,11 @@ try {
   const d = await up('notes.txt', 'The tantalum backing holds 40 ug/cm2 at 670 keV. '.repeat(20)); let e = await ask('First', { attached: [{ id: d.id, mode: 'full' }] }); ok('reading of a document saved', kv() === 2, kv());
   await ask('Other chat'); e = await ask('Second', { attached: [{ id: d.id, mode: 'full' }] }); ok('document reopened from disk', e.messages.at(-1).meta.stats.reopened === true && kv() === 2, JSON.stringify(e.messages.at(-1).meta.stats));
   ok('documents counted in the context', e.split.docs > 100 && e.split.docs > e.split.user, JSON.stringify(e.split));
-  c = await ask('CHART'); const t = c.messages.find(m => m.role === 'tool'); ok('calculation with chart and units', t.meta.charts?.[0].series.length === 2 && /2000/.test(t.content), t.content);
+  c = await ask('CHART'); const t = c.messages.find(m => m.role === 'tool'); ok('calculation with chart and units', (t.meta.charts?.[0].data || t.meta.charts?.[0].series)?.length === 2 && /2000/.test(t.content), t.content);
   c = await ask('Translate into Italian:\n\nBeam at 670 keV for 3 hours, 1.66 keV b, 12 runs.'); ok('number check', JSON.stringify(c.messages.at(-1).meta.check.numbers?.changed) === '["670 keV → 670 MeV"]' && c.messages.at(-1).meta.check.numbers.missing.length === 2, JSON.stringify(c.messages.at(-1).meta.check));
   c = await ask('DECAY'); ok('own tool', /10\.00 kBq/.test(c.messages.at(-1).content) && boot.tools.decay?.done === 'Worked out the decay' && c.split.tools > 0, c.messages.at(-1).content);
   c = await ask('LINKS from https://arxiv.org/abs/2103.14079'); ok('link check', JSON.stringify(c.messages.at(-1).meta.check.links) === '["https://arxiv.org/abs/2999.99999"]', JSON.stringify(c.messages.at(-1).meta.check));
+  c = await ask('SHOW'); const sh = c.messages.find(m => m.role === 'tool'), k = sh.meta.charts || []; ok('table, formula and saved figure shown', k.length === 3 && k[0].table?.rows[1][1] === '448.5' && /pi/.test(k[1].tex) && /^<svg/.test(k[2].svg) && k[2].map, sh.content);
   c = await ask('UNITS'); ok('wrong unit conversion caught, right ones left alone', JSON.stringify(c.messages.at(-1).meta.check.units) === '["13.1 meV = 13 100 eV"]', JSON.stringify(c.messages.at(-1).meta.check));
   // pictures: read as text only, then seen after the switch is turned on, and never sent to a model that cannot see
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAUklEQVR42u3PQQ0AAAgEILV/5zOFHzdoQCepz6aeExAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBC4twNSAV9lwvmtAAAAAElFTkSuQmCC', 'base64');

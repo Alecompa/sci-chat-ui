@@ -20,12 +20,15 @@ N="$(command -v node || echo /opt/homebrew/bin/node)"
 if [[ -x "$N" ]] && "$N" -e 'process.exit(+process.versions.node.split(".")[0] >= 24 ? 0 : 1)'; then ok "Node $("$N" -v)"; else miss "Node 24 or newer. Install it with: brew install node (or from https://nodejs.org)"; [[ "$ONLY" == check ]] || exit 1; fi
 
 say "Python (calculations and plots)"
-if [[ -x python/bin/python3 ]] && python/bin/python3 -I -c 'import numpy, scipy.optimize, pandas' 2>/dev/null; then ok "python/ with NumPy, SciPy and pandas"
+if [[ -x python/bin/python3 ]] && python/bin/python3 -I -c 'import numpy, scipy.optimize, pandas, matplotlib, sympy, lmfit, iminuit, emcee, corner, uncertainties, sklearn, statsmodels, astropy, networkx, seaborn, h5py, uproot, openpyxl' 2>/dev/null; then ok "python/ with the libraries in requirements.txt"
+elif [[ -x python/bin/python3 ]]; then
+  miss "some scientific libraries in python/"
+  if yes "Download what is missing (about 70 MB, 400 MB on disk)?"; then python/bin/python3 -m pip install --disable-pip-version-check -q --only-binary :all: -r requirements.txt && ok "python/" || miss "Python setup failed, see above"; fi
 else
   miss "the app's own Python"; P=""
   for p in /opt/homebrew/bin/python3.14 /opt/homebrew/bin/python3.13 /opt/homebrew/bin/python3.12 "$(command -v python3)" /usr/local/bin/python3; do [[ -x "$p" ]] && "$p" -c 'import sys, venv; sys.exit(sys.version_info < (3, 12))' 2>/dev/null && { P="$p"; break; }; done
   if [[ -z "$P" ]]; then print "  Python 3.12 or newer is needed: brew install python@3.14, then run this again."
-  elif yes "Make it with $P and download NumPy, SciPy and pandas (about 230 MB on disk)?"; then "$P" -m venv python && python/bin/python3 -m pip install --disable-pip-version-check -q --only-binary :all: -r requirements.txt && ok "python/" || miss "Python setup failed, see above"; fi
+  elif yes "Make it with $P and download NumPy, SciPy, matplotlib and the other libraries in requirements.txt (about 640 MB on disk)?"; then "$P" -m venv python && python/bin/python3 -m pip install --disable-pip-version-check -q --only-binary :all: -r requirements.txt && ok "python/" || miss "Python setup failed, see above"; fi
 fi
 
 say "Engine (llama.cpp $B)"

@@ -1,7 +1,10 @@
-# Runs one calculation inside the sandbox set up by lib/python.mjs. Reads {code, files, folder, phys} on stdin, writes charts as JSON lines to fd 3.
+# Runs one calculation inside the sandbox set up by lib/python.mjs. Reads {code, files, folder, phys} on stdin, writes figures, tables and formulas as JSON lines to fd 3.
 import sys, json, os, re, ast, math, types, traceback, importlib, importlib.util
 job = json.load(sys.stdin); PH = job['phys']; sys.setrecursionlimit(5000)
 chan = os.fdopen(3, 'w')
+import tempfile; tempfile.tempdir = os.getcwd()  # some libraries ask where they could write when they load; nothing can be written there
+def _send(d): chan.write(json.dumps(d) + '\n'); chan.flush()
+HAS = lambda m: importlib.util.find_spec(m) is not None
 
 # ---------- units and constants ----------
 class _Phys(types.SimpleNamespace):
@@ -83,7 +86,7 @@ phys.convert, phys.kT, phys.gamow, phys.sommerfeld, phys.gamow_curve = convert, 
 _mod = types.ModuleType('phys'); _mod.__dict__.update(vars(phys)); _mod.phys = phys; sys.modules['phys'] = _mod  # models like to write "import phys"
 for _f in (convert, kT, gamow, sommerfeld, gamow_curve): setattr(_f, _f.__name__, _f); sys.modules[_f.__name__] = _f  # and "from gamow import gamow"
 
-# ---------- charts: matplotlib's usual commands, drawn by the chat itself ----------
+# ---------- charts without matplotlib: its usual commands, drawn by the chat itself. With matplotlib, chat_backend.py does this ----------
 import numpy as np
 for _o, _n in dict(trapz='trapezoid', in1d='isin', product='prod', cumproduct='cumprod', float_='float64', complex_='complex128', NaN='nan', Inf='inf', row_stack='vstack').items():  # names removed in NumPy 2 that models still use
     if _o not in np.__dict__: setattr(np, _o, getattr(np, _n))
@@ -154,8 +157,8 @@ def _cur(): return _figs[-1][-1]
 def _flush(*a, **k):
     for f in _figs:
         for ax in f:
-            if ax.series: chan.write(json.dumps(dict(ax.o, series=ax.series, lines=ax.lines)) + '\n')
-    chan.flush(); _figs[:] = [[_Axes()]]
+            if ax.series: _send(dict(ax.o, series=ax.series, lines=ax.lines))
+    _figs[:] = [[_Axes()]]
 class _Fig:
     def __init__(s, f): s._f = f
     def add_subplot(s, *a, **k): s._f.append(_Axes()); return s._f[-1]
@@ -174,8 +177,51 @@ class _Plt(types.ModuleType):
     def __getattr__(s, n):
         if n.startswith('__'): raise AttributeError(n)
         ax = _cur(); return getattr(ax, {'xlabel': 'set_xlabel', 'ylabel': 'set_ylabel', 'title': 'set_title', 'xscale': 'set_xscale', 'yscale': 'set_yscale', 'xlim': 'set_xlim', 'ylim': 'set_ylim'}.get(n, n))
-plt = _Plt('matplotlib.pyplot'); _mpl = types.ModuleType('matplotlib'); _mpl.pyplot = plt; _mpl.use = lambda *a, **k: None; _mpl.rcParams = {}; _mpl.__path__ = []
-sys.modules['matplotlib'], sys.modules['matplotlib.pyplot'] = _mpl, plt
+class _Lazy(types.ModuleType):
+    """A library that is loaded when it is first used."""
+    def __getattr__(s, n):
+        if n.startswith('__'): raise AttributeError(n)
+        return getattr(importlib.import_module(s.__name__), n)
+if HAS('matplotlib'):
+    import warnings
+    for _w in ('.*layout engine', '.*no gridspecs with layoutgrids', '.*tight_layout', 'Animation was deleted'): warnings.filterwarnings('ignore', _w)
+    # matplotlib insists on a settings folder it could write to, although the list of fonts in it is all it needs, and that is made beforehand.
+    _conf = {os.environ.get('MPLCONFIGDIR'), os.path.realpath(os.environ.get('MPLCONFIGDIR') or '/')}; _access = os.access; os.access = lambda p, *a, **k: True if str(p) in _conf else _access(p, *a, **k)
+    sys.path.append(os.path.dirname(os.path.abspath(__file__))); plt = _Lazy('matplotlib.pyplot')
+    def _flush():
+        if 'chat_backend' in sys.modules: sys.modules['chat_backend'].show()
+else:
+    plt = _Plt('matplotlib.pyplot'); _mpl = types.ModuleType('matplotlib'); _mpl.pyplot = plt; _mpl.use = lambda *a, **k: None; _mpl.rcParams = {}; _mpl.__path__ = []
+    sys.modules['matplotlib'], sys.modules['matplotlib.pyplot'] = _mpl, plt
+
+# ---------- show(): a table, a formula, a figure or a picture in the chat ----------
+def _cell(v):
+    if isinstance(v, (float, np.floating)): return '' if math.isnan(v) else f'{v:.6g}'
+    return str(v)
+def _show_table(df):
+    named = df.index.name is not None or not (df.index.dtype.kind in 'iu' and list(df.index[:3]) == list(range(min(3, len(df))))); d = df.rename_axis(index=df.index.name or '').reset_index() if named and df.index.nlevels == 1 else df.reset_index() if named else df
+    d = d.iloc[:, :30]; top = d.iloc[:200]
+    _send(dict(table=dict(columns=[' '.join(map(str, c)).strip() if isinstance(c, tuple) else str(c) for c in d.columns], rows=[[_cell(v) for v in r] for r in top.itertuples(index=False, name=None)], right=[d.dtypes.iloc[i].kind in 'iufc' for i in range(d.shape[1])], total=len(df)), csv=d.iloc[:5000].to_csv(index=False)))
+    print(df.to_string(max_rows=16, max_cols=14))
+def show(*things):
+    """Put a table (DataFrame, dict or list of rows), a sympy formula, a figure or a picture in the chat."""
+    for x in things:
+        lib = type(x).__module__.split('.')[0]
+        if hasattr(x, 'savefig') or hasattr(getattr(x, 'figure', None), 'savefig'): plt.gcf(); sys.modules['chat_backend'].emit(x if hasattr(x, 'savefig') else x.figure) if 'chat_backend' in sys.modules else _flush()
+        elif lib == 'sympy': import sympy; _send(dict(tex=sympy.latex(x))); print(x)
+        elif lib == 'PIL': import io, base64; b = io.BytesIO(); y = x.convert('RGB'); y.thumbnail((1600, 1600)); y.save(b, 'PNG'); _send(dict(png=base64.b64encode(b.getvalue()).decode(), plain=True, width=y.width, alt='Picture'))
+        elif isinstance(x, (str, bytes, int, float, complex, type(None))) or not HAS('pandas'): print(x)
+        else:
+            import pandas as pd
+            if hasattr(x, 'data') and lib == 'pandas': x = x.data  # a styled table
+            if isinstance(x, pd.Series): x = x.to_frame(x.name if x.name is not None else 'value')
+            elif lib == 'astropy' and hasattr(x, 'to_pandas'): x = x.to_pandas()
+            elif isinstance(x, dict): x = pd.DataFrame(x) if any(np.ndim(v) for v in x.values()) else pd.DataFrame(list(x.items()), columns=['', 'value'])
+            elif isinstance(x, (list, tuple, np.ndarray)) and len(x) and (isinstance(x[0], dict) or np.ndim(x) == 2): x = pd.DataFrame(x)
+            if isinstance(x, pd.DataFrame): _show_table(x)
+            else: print(x)
+_ip = types.ModuleType('IPython'); _ip.display = types.ModuleType('IPython.display'); _ip.__path__ = []; _ip.display.display = show; _ip.get_ipython = lambda: None; _ip.version_info = (9, 0); _ip.display.Math = _ip.display.Latex = _ip.display.Markdown = str  # notebook habits
+if not HAS('IPython'): sys.modules['IPython'], sys.modules['IPython.display'] = _ip, _ip.display
 
 # ---------- the user's files, read-only ----------
 FILES, FOLDER = job.get('files') or {}, job.get('folder')
@@ -256,12 +302,8 @@ for _n in ('loadtxt', 'genfromtxt'):
 def _named(f):
     if not isinstance(f, str) or os.path.exists(f): return f
     f = _find(os.path.basename(f) if f.startswith('/') else f); return list(f.values())[0] if isinstance(f, dict) else f
-class _Lazy(types.ModuleType):
-    def __getattr__(s, n):
-        if n.startswith('__'): raise AttributeError(n)
-        m = importlib.import_module(s.__name__); return getattr(m, n)
-
-env = dict(__name__='__main__', np=np, numpy=np, math=math, plt=plt, phys=phys, convert=convert, kT=kT, gamow=gamow, sommerfeld=sommerfeld, gamow_curve=gamow_curve, load=load, FILES=FILES, FOLDER=FOLDER, pd=_Lazy('pandas'))
+def _curve_fit(*a, **k): from scipy.optimize import curve_fit; return curve_fit(*a, **k)
+env = dict(__name__='__main__', np=np, numpy=np, math=math, plt=plt, phys=phys, convert=convert, kT=kT, gamow=gamow, sommerfeld=sommerfeld, gamow_curve=gamow_curve, load=load, show=show, display=show, curve_fit=_curve_fit, FILES=FILES, FOLDER=FOLDER, pd=_Lazy('pandas'))
 _open = open
 def _user_open(f, mode='r', *a, **k):
     if set(mode) <= set('rbt'):
@@ -272,17 +314,19 @@ def _user_open(f, mode='r', *a, **k):
 env['open'] = _user_open
 def _fmt(v):
     import numbers
+    if type(v).__module__.startswith('sympy'): return str(v)
     return f'{v:.8g}' if isinstance(v, numbers.Real) and not isinstance(v, (bool, numbers.Integral)) else str(v)
 src = job['code']
 try:
-    np.set_printoptions(precision=6, suppress=False, linewidth=140, threshold=60)
+    np.set_printoptions(precision=6, suppress=False, linewidth=140, threshold=60, legacy='1.25')  # 27.8 instead of np.float64(27.8)
     try: tree = ast.parse(src)
     except SyntaxError as e: print(f'SyntaxError on line {e.lineno}: {e.msg}'); sys.exit(1)
     last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
     exec(compile(tree, 'code', 'exec'), env)
     if last is not None:
         v = eval(compile(ast.Expression(last.value), 'code', 'eval'), env)
-        if v is not None and not isinstance(v, (_Axes, _Fig)) and not (isinstance(v, (list, tuple)) and v and isinstance(v[0], _Axes)): print(', '.join(map(_fmt, v)) if isinstance(v, tuple) else _fmt(v))
+        drawn = lambda q: isinstance(q, (_Axes, _Fig)) or type(q).__module__.split('.')[0] in ('matplotlib', 'seaborn', 'mpl_toolkits')
+        if v is not None and not drawn(v) and not (isinstance(v, (list, tuple, np.ndarray)) and len(v) and any(drawn(q) for q in np.ravel(np.array(v, object)) if q is not None)): print(', '.join(map(_fmt, v)) if isinstance(v, tuple) else _fmt(v))
     _flush()
 except SystemExit: raise
 except BaseException as e:

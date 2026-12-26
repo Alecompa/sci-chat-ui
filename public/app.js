@@ -62,7 +62,8 @@ function pictureHint() {
   else if (to) { const b = el('button', 'btn small', `Let ${esc(S.models[to].name)} see ${it}`); b.type = 'button'; b.onclick = () => { b.disabled = true; setPictures(true, to).catch(e => notice(e.message)); }; h.append(b); }
   return h;
 }
-const thumb = d => { const b = el('button', 'thumb', `<img src="/api/docs/${encodeURIComponent(d.id)}/picture" alt="${esc(d.name)}">`); b.type = 'button'; b.title = d.name; b.firstChild.onerror = () => b.replaceWith(el('span', 'doc', `${icon('doc')}<span>${esc(d.name)}</span>`)); b.onclick = () => { const l = $('#look'); l.querySelector('img').src = b.firstChild.src; l.querySelector('img').alt = l.querySelector('.row span').textContent = d.name; l.showModal(); }; return b; };
+const enlarge = (src, name) => { const l = $('#look'); l.querySelector('img').src = src; l.querySelector('img').alt = l.querySelector('.row span').textContent = name; l.showModal(); }; Rich.enlarge = enlarge;
+const thumb = d => { const b = el('button', 'thumb', `<img src="/api/docs/${encodeURIComponent(d.id)}/picture" alt="${esc(d.name)}">`); b.type = 'button'; b.title = d.name; b.firstChild.onerror = () => b.replaceWith(el('span', 'doc', `${icon('doc')}<span>${esc(d.name)}</span>`)); b.onclick = () => enlarge(b.firstChild.src, d.name); return b; };
 $('#look').onclick = e => { if (e.target === $('#look')) $('#look').close(); };
 async function stopEngine() {
   if (!S.engine.ours && !(await ask('Stop this engine?', 'It was started outside this app, so another program may be using it.', 'Stop it'))) return;

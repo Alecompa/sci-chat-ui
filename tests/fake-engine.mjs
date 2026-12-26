@@ -6,6 +6,7 @@ export const answer = msgs => {
   if (sys.startsWith('You check another')) return { text: '**Small problems**\n- The unit should be MeV.' };
   if (last.role === 'tool') return { text: 'Done: ' + last.content.slice(0, 200) };
   if (/^LONG/.test(u) || /LONG/.test(u)) return { text: 'word '.repeat(60), slow: 60 };
+  if (/SHOW/.test(u)) return { tool: ['run_python', { code: "import sympy as sp\nx=sp.symbols('x')\nshow(pd.DataFrame({'run':[1,2],'E (keV)':[278.0,448.5]}))\nshow(sp.integrate(sp.exp(-x**2),(x,0,sp.oo)))\nimport lmfit, uncertainties, iminuit\nfig,ax=plt.subplots()\nm=ax.pcolormesh(np.eye(3)); fig.colorbar(m); plt.tight_layout()\nplt.savefig('x.png'); plt.close()" }] };
   if (/CHART/.test(u)) return { tool: ['run_python', { code: "x=np.linspace(0,10,50)\nplt.errorbar(x[::5],np.sin(x[::5]),yerr=.1,fmt='o',label='data')\nplt.plot(x,np.sin(x),label='fit')\nplt.xlabel('E (keV)')\nprint(convert('2 MeV','keV'))" }] };
   if (/DECAY/.test(u)) return { tool: ['decay', { activity_kBq: 40, half_life_years: 5, years: 10 }] };
   if (/FOLDER/.test(u)) return { tool: ['search_documents', { query: 'tantalum backing' }] };

@@ -38,7 +38,18 @@ It is made for simple, frequent questions. It does not replace your analysis cod
 
 ![A damped oscillation with sliders for frequency and damping](docs/images/live.png)
 
-Ask for a plot and it is drawn in the chat, with error bars, axes and a legend. Ask for something to drag, and you get sliders.
+Ask for a plot and it is drawn with matplotlib and shown in the chat, in light and dark. Copy the numbers behind it, or save it as SVG for a paper. Tables and formulas appear the same way. Ask for something to drag, and you get sliders.
+
+**Libraries that are ready to use:** NumPy, SciPy, pandas, matplotlib, seaborn, SymPy, lmfit, iminuit, emcee, corner, uncertainties, scikit-learn, statsmodels, Astropy, NetworkX, h5py, uproot. The models know how to show results; in code of your own:
+
+| In Python | In the chat |
+|---|---|
+| any matplotlib figure | the figure, without `savefig` |
+| `show(df)` | a table, with a button that copies it as CSV |
+| `show(expr)` | a SymPy formula, with a button that copies its LaTeX |
+| `load('scan.csv')` | reads an attached file as a table; add `show()` to see it |
+
+Code runs in a locked-down process: no network, no writing, and no reading of your files except the ones you attach or the folder you choose.
 
 ## Literature
 
@@ -64,6 +75,23 @@ The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B
 
 - [docs/ADAPT.md](docs/ADAPT.md): use another model, engine or Mac, change what the models are told, add a tool.
 - [docs/TUNING.md](docs/TUNING.md): what we tuned for these two, why, and the measured gain.
+
+### What the tuning changed
+
+The two models fail in different ways, so they share a short system prompt and each gets a few rules of its own.
+
+| | Qwen4 35B | Muse Glimmer 30B |
+|---|---|---|
+| Weak spot | Adds remarks nobody asked for, reaches for tools, mixes up units | Reads slowly, drafts the whole text while thinking |
+| What it is told | Stop when the question is answered; when *not* to use a tool; check the size of a result; 1 meV = 0.001 eV | Tools cost time: search once, never open a page only to confirm; use the ready-made physics helpers |
+| Same 21 questions, before → after | 324 → **155 s** | 872 → **545 s** |
+| A Gamow peak | 42 → **4 s** | 166 → **18 s** |
+
+- **Short and unchanging.** The prompt stays the same all day, so the engine can keep its reading of it on disk. The date and project notes go at the end of your message.
+- **Rules only when needed.** Instructions for live plots, rewriting, translating and shortening are added only when your message calls for them.
+- **Only printed numbers.** Both models may state only what their code printed, after Muse drew the right curve and then named a wrong peak from memory.
+
+The times also include the limits on thinking, the lower temperature for Qwen4 and the physics helpers, which were tuned together with the prompts. They come from one Mac and mostly single runs. All settings, tests and dead ends are in [docs/TUNING.md](docs/TUNING.md).
 
 ## Set it up
 

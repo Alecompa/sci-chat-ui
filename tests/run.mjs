@@ -20,7 +20,7 @@ try {
     const t = Date.now(), { id } = await api('/send', { model, text: c.ask, attached, web: c.web !== false, ...(process.env.EFFORT && { effort: process.env.EFFORT }) }); let chat;
     do { await sleep(200); chat = await api('/chats/' + id); if (Date.now() - t > 240000) { await api(`/chats/${id}/stop`, {}); } } while (chat.running);
     const ms = chat.messages, last = ms.at(-1), tools = ms.flatMap(m => (m.tool_calls || []).map(x => x.function.name)), toolText = ms.filter(m => m.role === 'tool').map(m => m.content + ' ' + (m.meta.sources || []).map(x => x.url).join(' ')).join('\n') + c.ask;
-    const r = { text: ms.filter(m => m.role === 'assistant').map(m => m.content).join('\n').trim(), tools, toolText, plots: ms.filter(m => m.meta.charts?.length).length + (/```html[\s\S]*plot\(/.test(last.content) ? 1 : 0) };
+    const r = { text: ms.filter(m => m.role === 'assistant').map(m => m.content).join('\n').trim(), tools, toolText, kinds: ms.flatMap(m => (m.meta.charts || []).map(c => (c.table ? 'table' : c.tex ? 'formula' : 'figure'))), plots: ms.filter(m => m.meta.charts?.length).length + (/```html[\s\S]*plot\(/.test(last.content) ? 1 : 0) };
     const st = last.meta.stats || {}, why = last.meta.error || (r.text ? c.check(r) : 'empty reply');
     results.push({ id: c.id, ok: !why, why, first: st.firstMs, total: st.totalMs, out: st.out, think: ms.reduce((n, m) => n + (m.reasoning || '').length, 0), tools, text: r.text, check: last.meta.check });
     console.log(`${why ? 'FAIL' : 'ok  '} ${c.id.padEnd(14)} ${((st.totalMs || 0) / 1000).toFixed(1).padStart(6)} s  first ${((st.firstMs || 0) / 1000).toFixed(1)} s  ${String(st.out || 0).padStart(5)} tok  ${tools.join(',')}${why ? '\n     ' + why.slice(0, 200) : ''}`);

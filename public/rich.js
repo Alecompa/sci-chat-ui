@@ -49,11 +49,35 @@ const Rich = (() => {
     const names = S.map((s, i) => s.name && `<span><i style="background:${h(s.color || C[i % 4])}"></i>${h(s.name)}</span>`).filter(Boolean);
     el.innerHTML = `${o.title ? `<div class="plot-title">${h(o.title)}</div>` : ''}${names.length ? `<div class="plot-key">${names.join('')}</div>` : ''}<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-size:12px;width:100%;height:auto;stroke:none;fill:var(--muted)" fill="var(--muted)"><defs><clipPath id="${id}"><rect x="${L}" y="${T - 4}" width="${W - L - R + 4}" height="${H - T - B + 4}"/></clipPath></defs><path d="M${L} ${T}V${H - B}H${W - R}" fill="none" stroke="var(--muted)"/>${g}<g clip-path="url(#${id})">${m}</g><text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" fill="var(--fg)">${h(o.x || o.xlabel)}</text><text transform="translate(13 ${(H - B + T) / 2}) rotate(-90)" text-anchor="middle" fill="var(--fg)">${h(o.y || o.ylabel)}</text></svg>`;
   }
-  // A chart made by a calculation, with a button that copies its numbers.
+  // --- what a calculation shows: a matplotlib figure, a table, a formula, or a simple chart drawn by drawPlot ---
+  // Figures come as SVG in the light colours of lib/py/matplotlibrc. As an image they can run nothing and load nothing. In dark mode the colours are swapped.
+  const DARK = { '#17201d': '#e7ecea', '#5c6965': '#98a5a0', '#d9e0dd': '#2c3532', '#fefefe': '#1a201e', '#00785a': '#2aab84', '#b8421a': '#ec6c3c', '#257de0': '#338ced', '#f2a600': '#d28e05', '#6a4ce2': '#9887ef', '#ee7fac': '#e24d8b' }, dark = matchMedia('(prefers-color-scheme: dark)');
+  const svgUrl = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  function look(spec) {
+    if (spec.png) return 'data:image/png;base64,' + spec.png;
+    if (spec.plain || !dark.matches) return svgUrl(spec.svg);
+    let s = spec.svg.replace(/#[0-9a-f]{6}\b/g, c => DARK[c] || (c === '#000000' && !spec.map ? '#e7ecea' : c)); if (!spec.map) s = s.replace('<svg ', '<svg fill="#e7ecea" '); return svgUrl(s);
+  }
+  const drawn = new Set(); dark.addEventListener('change', () => { for (const r of drawn) { const i = r.deref(); if (i?.isConnected) i.src = look(i.spec); else drawn.delete(r); } });
+  const save = (name, url) => { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); };
+  const row = (box, ...b) => { const r = document.createElement('div'); r.className = 'chart-acts'; r.append(...b.filter(Boolean)); box.append(r); return box; };
+  const toCsv = data => data.map(s => { const c = ['x', 'y', ...(s.xerr ? ['xerr'] : []), ...(s.yerr ? ['yerr'] : [])]; return `# ${s.name || 'series'}\n${c.join(',')}\n${s.x.map((_, i) => c.map(k => s[k][i] ?? '').join(',')).join('\n')}`; }).join('\n\n');
+  function figure(spec) {
+    const box = document.createElement('figure'), i = document.createElement('img'), b = document.createElement('button'); box.className = 'chart fig' + (spec.plain ? ' plain' : ''); i.spec = spec; i.alt = spec.alt || 'Figure'; i.src = look(spec); if (spec.width) i.style.width = spec.width + 'px'; drawn.add(new WeakRef(i));
+    b.type = 'button'; b.className = 'enlarge'; b.title = 'Enlarge'; b.setAttribute('aria-label', 'Enlarge: ' + i.alt); b.append(i); b.onclick = () => api.enlarge?.(i.src, i.alt, spec); box.append(b);
+    const name = (i.alt.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'figure').toLowerCase();
+    return row(box, spec.data?.length && button('Copy data', b => copy(b, toCsv(spec.data)), 'copy'), button(spec.svg ? 'Save as SVG' : 'Save as PNG', () => save(name + (spec.svg ? '.svg' : '.png'), spec.svg ? svgUrl(spec.svg) : look(spec)), 'save'));
+  }
+  function table(spec) {
+    const t = spec.table, box = document.createElement('figure'), cell = (n, v, i) => `<${n}${t.right?.[i] ? ' class="r"' : ''}>${String(v).split(/\$([^$]+)\$/).map((s, k) => (k % 2 ? tex(s, false) : esc(s))).join('')}</${n}>`; box.className = 'chart tab';
+    box.innerHTML = `<div class="md" tabindex="0"><table><thead><tr>${t.columns.map((c, i) => cell('th', c, i)).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map((v, i) => cell('td', v, i)).join('')}</tr>`).join('')}</tbody></table></div>${t.total > t.rows.length ? `<p class="more">First ${t.rows.length} of ${t.total} rows</p>` : ''}`;
+    return row(box, button('Copy as CSV', b => copy(b, spec.csv), 'copy'));
+  }
+  function formula(spec) { const box = document.createElement('figure'); box.className = 'chart formula'; box.innerHTML = `<div class="md">${tex(spec.tex, true)}</div>`; return row(box, button('Copy LaTeX', b => copy(b, spec.tex), 'copy')); }
   function chart(spec) {
+    if (spec.svg || spec.png) return figure(spec); if (spec.table) return table(spec); if (spec.tex != null) return formula(spec);
     const box = document.createElement('figure'); box.className = 'chart'; const at = document.createElement('div'); box.append(at);
-    const csv = () => spec.series.map(s => { const c = ['x', 'y', ...(s.xerr ? ['xerr'] : []), ...(s.yerr ? ['yerr'] : [])]; return `# ${s.name || 'series'}\n${c.join(',')}\n${s.x.map((_, i) => c.map(k => s[k][i] ?? '').join(',')).join('\n')}`; }).join('\n\n');
-    box.append(button('Copy data', b => copy(b, csv()), 'copy')); let w = 0;
+    row(box, button('Copy data', b => copy(b, toCsv(spec.series)), 'copy')); let w = 0;
     new ResizeObserver(() => { if (at.clientWidth && Math.abs(at.clientWidth - w) > 8) { w = at.clientWidth; drawPlot(at, spec.series, spec); } }).observe(box); return box;
   }
 
@@ -127,6 +151,6 @@ const Rich = (() => {
     while (el.children.length > tokens.length) el.lastChild.remove(); old.length = tokens.length;
     for (const [w] of frames) if (!w.isConnected) frames.delete(w);
   }
-  const api = { chart, render, esc, icon, copy, onFix: null };
+  const api = { chart, render, esc, icon, copy, onFix: null, enlarge: null };
   return api;
 })();

@@ -95,7 +95,7 @@
   },
   {
     "name": "run_python",
-    "description": "Run Python. np, scipy and plt (matplotlib, drawn in the chat) work as usual. Also ready: convert(15.7,'MK','K') for any units; kT('0.2 GK') in keV; gamow('14N(p,g)15O','0.2 GK') gives (peak, width) in keV; E, y = gamow_curve('14N(p,g)15O','0.2 GK') gives the curve to plot, E in keV; sommerfeld('14N(p,g)15O',E_keV) is 2*pi*eta; phys.hbarc_MeV_fm, phys.u_MeV, phys.NA …; load('file.csv') reads an attached table. No network, no writing.",
+    "description": "Run Python; np, scipy, pd and plt (matplotlib) are ready. Built-in functions that need no import, with temperatures always as text with the unit: convert(15.7,'MK','K') for any units; kT('0.2 GK') in keV; gamow('14N(p,g)15O','16 MK') gives (peak, width) in keV; E, y = gamow_curve('14N(p,g)15O', f'{T} MK') gives the curve to plot, E in keV; sommerfeld('14N(p,g)15O',E_keV) is 2*pi*eta; phys.hbarc_MeV_fm, phys.u_MeV, phys.NA …; load('file.csv') reads an attached table. Figures appear in the chat by themselves (no savefig); show(df) puts a table there, show(expr) a sympy formula. Fit with scipy: p, cov = curve_fit(f, x, y, p0, sigma=err, absolute_sigma=True). Only when the user asks for them, import sympy, lmfit, iminuit, emcee, corner, uncertainties, sklearn, statsmodels, astropy, networkx, seaborn, h5py, uproot. No network, no writing.",
     "parameters": {
       "type": "object",
       "properties": {
