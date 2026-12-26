@@ -46,7 +46,11 @@ Ask for a plot and it is drawn in the chat, with error bars, axes and a legend. 
 
 It searches your Zotero library, INSPIRE, OpenAlex and arXiv, answers from the abstracts, and copies BibTeX. PDFs, scans, Word, Excel, notebooks, LaTeX and data files can be attached, and a folder can be searched without ever being changed. A paper that was read once opens again in about a second.
 
-Qwen4 can also **look at pictures**: attach or paste a plot, a photo or a screenshot, and switch on **See pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data. Without it, and with Muse, only the text in a picture is read.
+## Pictures
+
+![A plot with two peaks, and an answer that gives the position and height of each as approximate values](docs/images/picture.png)
+
+Qwen4 can look at a plot, a photo or a screenshot: attach or paste it, and switch on **See pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data: this example was drawn with peaks at 287 and 312 keV, 880 and 270 counts high, on a background of 60. Without it, and with Muse, only the text in a picture is read.
 
 ## See what fills the context
 
