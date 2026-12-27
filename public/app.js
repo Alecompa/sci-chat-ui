@@ -194,8 +194,21 @@ function reviewView(m) {
   if (!/^\s*\*\*Looks right/i.test(m.content) && chat.messages.at(-1) === m) { const f = el('button', 'btn small', 'Correct the answer'); f.onclick = () => send({ text: `Another model checked your last answer and wrote this:\n\n${m.content.trim()}\n\nDecide which points are right, then write the corrected answer. Mention any point you disagree with.` }); a.append(f); }
   const st = el('span', 'stat'); st.textContent = statText(m.meta.stats); a.append(st); b.append(a); return b;
 }
-async function review(m) {
-  const by = Object.keys(S.models).find(k => k !== (m.meta.stats?.model || S.engine.model)); if (busy()) return;
+// Every model but the one that wrote the answer can check it. Those built on another base come first: a version of the same model tends to make the same mistakes.
+const checkers = m => { const mine = m.meta.stats?.model || S.engine.model, twin = x => x.base === S.models[mine]?.base; return Object.entries(S.models).filter(([k]) => k !== mine).map(([id, x]) => ({ id, name: x.name, model: x, twin: twin(x) })).sort((a, b) => a.twin - b.twin); };
+let toCheck = null; // the answer and the button that the list of checkers was opened for
+$('#check-pop').addEventListener('toggle', e => {
+  const p = $('#check-pop'); if (e.newState !== 'open' || !toCheck) return; const at = toCheck.at.getBoundingClientRect(); above(p, toCheck.at); p.style.top = 'auto';
+  if (at.top - p.offsetHeight < 20) { p.style.bottom = 'auto'; p.style.top = at.bottom + 8 + 'px'; }
+  const gone = () => { if (Math.abs(toCheck.at.getBoundingClientRect().top - at.top) > 30) p.hidePopover(); }; document.addEventListener('scroll', gone, { capture: true, passive: true });
+  p.addEventListener('toggle', () => document.removeEventListener('scroll', gone, { capture: true }), { once: true });
+});
+function pickChecker(m, at) {
+  toCheck = { at }; const p = $('#check-pop'); p.innerHTML = '<h3>Which model should check this answer?</h3>';
+  for (const c of checkers(m)) { const b = tinted('button', 'pick-model', c.model, `<i></i><span>${esc(c.name)}${c.twin ? '<small>Same base model as the author, so it may miss the same mistakes</small>' : ''}</span>`); b.type = 'button'; b.onclick = () => { p.hidePopover(); review(m, c.id); }; p.append(b); }
+}
+async function review(m, by) {
+  if (busy()) return;
   try { const back = m.meta.stats?.model; chat = await api(`/chats/${chat.id}/review`, { model: by, seq: m.seq, back }); follow(chat.id); } catch (e) { notice(e.message); }
 }
 function checks(m) {
@@ -222,7 +235,10 @@ function endView(m, user, i) {
   r.push(...checks(m)); const a = el('div', 'bar-acts'); if (m.content) a.append(act('copy', 'Copy as Markdown', b => Rich.copy(b, m.content)));
   if (user) a.append(act('redo', 'Write this reply again', () => send({ redo: chat.messages.find(x => x.seq > user.seq)?.seq, web: user.meta.web }))); if (m.meta.full) { const b = el('button', 'btn small', 'Summarise this chat'); b.onclick = summarise; a.append(b); }
   if (m.content && PAPER.test(m.content) && paperLinks(m.content).length) { const b = el('button', 'btn ghost small', `${icon('cite')}BibTeX`); b.title = 'Copy BibTeX for the papers cited here'; b.onclick = () => bibtex(b, m); a.append(b); }
-  const other = Object.entries(S.models).find(([k]) => k !== (s?.model || S.engine.model)); if (m.content && !m.meta.error && other) { const b = el('button', 'btn ghost small', `${icon('review')}Check with ${esc(other[1].name.split(' ')[0])}`); b.title = `Loads ${other[1].name}, lets it look for mistakes, then loads the first model again`; b.onclick = () => review(m); a.append(b); }
+  const others = checkers(m); if (m.content && !m.meta.error && others.length) {
+    const one = others.length === 1, b = el('button', 'btn ghost small', `${icon('review')}${one ? 'Check with ' + esc(others[0].name) : 'Check with…'}`); b.title = `Loads ${one ? others[0].name : 'another model'}, lets it look for mistakes, then loads the first model again`;
+    if (one) b.onclick = () => review(m, others[0].id); else { b.setAttribute('popovertarget', 'check-pop'); b.setAttribute('aria-haspopup', 'dialog'); b.onclick = () => pickChecker(m, b); } a.append(b);
+  }
   const t = el('span', 'stat'); t.textContent = statText(s); if (s?.out) t.title = statTip(s); a.append(t); r.push(a); return r;
 }
 const STARTS = [['doc', 'Summarise a paper or notes', () => $('#file').click()], ['find', 'Find recent papers on a topic', 'Find the most recent papers on '], ['web', 'Look something up and cite the sources', 'Search the web and tell me, with sources, '], ['calc', 'Animate or plot an idea', 'Make a small animation that shows ']];

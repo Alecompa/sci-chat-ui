@@ -15,7 +15,7 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | Temperature, thinking limits, document limits, colour | `profiles/<model>/profile.json` |
 | How the engine starts | `profiles/<model>/start.sh` |
 | Default model, context sizes, picture size, disk space for saved reading | `config.json` |
-| How figures look | `lib/py/matplotlibrc` (dark-mode colours: `DARK` in `public/rich.js`) |
+| How figures look | `lib/py/matplotlibrc` (dark-mode colours: `DARK` in `public/rich.js`; keep the fixed colours in `lib/py/chat_backend.py` the same) |
 | Python libraries | `requirements.txt`, see below |
 | Where files are on this computer, ports, keys | `local.env` (copy `local.env.example`) |
 
@@ -62,7 +62,8 @@ If the address is not on your own computer, your messages and documents go there
 
 | Field | Meaning |
 |---|---|
-| `order` | Place in the list. The second opinion comes from the first other model in the list. |
+| `order` | Place in the list |
+| `base` | For another version of a model you already have: the `name` of the original. **Check with…** then lists it last for that model's answers, because close relatives tend to make the same mistakes. |
 | `efforts`, `effort` | Thinking levels the model has (`off`, `low`, `medium`, `high`), and the one to start with |
 | `thinking` | Most tokens it may think, per level |
 | `rewriteThinking` | Smaller limits for rewriting at the lowest level, for models that draft the text twice. Leave it out otherwise. |

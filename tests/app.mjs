@@ -45,12 +45,19 @@ try {
   const p = await api('/projects', { name: 'Test run', instructions: 'Always answer in SI units.', folder: F, docs: [d.id] }); c = await ask('Hi', { project: p.id }); ok('project instructions, folder and chat', c.project === p.id && /SI units/.test(c.messages.at(-1).content) && c.folder, c.messages.at(-1).content);
   c = await ask('Again', { chat: c.id, folder: c.folder }); ok('notes sent only once', !/SI units|Today is|A folder with/.test(c.messages.at(-1).content), c.messages.at(-1).content);
   await api('/projects/delete', { id: p.id }); ok('project deleted, chat kept', (await api('/chats/' + c.id)).project === null);
+  // figures: colour names of live snippets, automatic background, symbols, gaps
+  process.env.CHAT_DATA = dir + '/data'; // never the real chats
+  const { runPython } = await import('../lib/python.mjs'); const fig = await runPython("fig, ax = plt.subplots(2, 2, gridspec_kw=dict(hspace=0.35, wspace=0.25), facecolor='var(--bg)')\nax[0,0].plot([1,2,3], [1,4,9], color='var(--accent)', label='a'); ax[0,0].plot([1,2,3], [2,3,4], color='var(--accent2)')\nax[0,0].set_title('Re ∈ [0, 1]', color='var(--fg)')\nfig.canvas.draw(); plt.show()\nprint('height', ax[0,0].get_position().height)");
+  ok('figure takes the colours of the page', !fig.failed && fig.charts[0]?.plain === false && /#00785a/.test(fig.charts[0].svg) && !/missing from/.test(fig.text), fig.text.slice(0, 400)); ok('small gaps between plots', +fig.text.match(/height ([\d.]+)/)?.[1] > 0.36, fig.text.slice(0, 200));
+  ok('front page of a site is not flagged', JSON.stringify((await import('../lib/check.mjs')).links('See [A](https://openalex.org), https://arxiv.org/abs/2999.99999', '')) === '["https://arxiv.org/abs/2999.99999"]');
+  { const { systemPrompt } = await import('../lib/prompts.mjs'); ok('model knows its name', systemPrompt(M).startsWith('You are Muse Glimmer 30B,') && !systemPrompt(Q).includes('{model}'), systemPrompt(M).slice(0, 80)); }
   // second opinion
   const n = c.messages.at(-1); await api(`/chats/${c.id}/review`, { model: M, seq: n.seq, back: Q }); c = await done(c.id); ok('second opinion', c.messages.at(-1).role === 'review' && c.messages.at(-1).meta.by === M, JSON.stringify(c.messages.at(-1)));
+  const own = await api(`/chats/${c.id}/review`, { model: Q, seq: n.seq, back: Q }).then(() => 'accepted', e => e.message); ok('a model does not check its own answer', /another model/.test(own), own);
   ok('first model loaded again', await until(async () => { const s = await api('/status'); return s.engine.model === Q && s.engine.status === 'ready'; }));
   c = await ask('After', { chat: c.id, folder: c.folder }); ok('chat goes on after a review', c.messages.at(-1).content.includes('After'));
   // one field's helpers only when the question is about it; snippets that reuse the name of a built-in function
-  process.env.CHAT_DATA = dir + '/data2'; const { extras: told } = await import('../lib/prompts.mjs'), HELP = /functions for nuclear astrophysics/; const yes = [], no = [];
+  const { extras: told } = await import('../lib/prompts.mjs'), HELP = /functions for nuclear astrophysics/; const yes = [], no = [];
   for (const t of ['Gamow window of 12C(α,γ)16O?', 'kT at 0.2 GK', 'What is known about 14N(p,γ)15O?', 'Rate of $^{14}$N(p,$\\gamma$)$^{15}$O']) if (!HELP.test(told(t))) yes.push(t);
   for (const t of ['Make an interactive demo with a slider', 'Cool the sample to 5 mK', 'Plot N(t, x) for a growing population', 'Translate into Italian:\n\nThe Gamow peak at 16 MK is at 27 keV and the beam ran for a week.']) if (HELP.test(told(t))) no.push(t);
   c = await ask('PIC kT at 0.2 GK'); ok('helpers of a field only when needed', HELP.test(c.messages.at(-1).content) && !yes.length && !no.length, JSON.stringify({ yes, no })); ok('general instructions name no field', !/gamow|nuclear|astro(?!py)|sommerfeld/i.test(readFileSync(APP + 'tools/builtin.json', 'utf8') + readFileSync(APP + 'prompts/system.md', 'utf8') + readFileSync(APP + 'prompts/snippet.md', 'utf8') + [Q, M].map(m => readFileSync(`${APP}profiles/${m}/prompt.md`, 'utf8')).join('')));

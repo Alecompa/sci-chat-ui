@@ -41,12 +41,29 @@ def _own_look(fig):
     return clear(fig.get_facecolor()) and all(clear(a.get_facecolor()) and all(colors.to_hex(t.get_color()) in ink + (SOFT,) for t in [a.title, a.xaxis.label, a.yaxis.label, *a.get_xticklabels()[:1], *a.get_yticklabels()[:1]]) for a in fig.axes)
 INK, SOFT = '#17201d', '#5c6965'
 
+# The colour names of live snippets work here too, because models mix the two up. In dark mode the page swaps these colours for its own.
+_mapped = {'fg': INK, 'muted': SOFT, 'line': '#d9e0dd', 'accent': '#00785a', 'accent2': '#b8421a', 'bg': '#fefefe'}
+colors.get_named_colors_mapping().update({s: v for k, v in _mapped.items() for s in (f'var(--{k})', f'--{k}')})
+def _tidy(fig):
+    """The page's own background stays clear, and gaps set by hand do not add to the room that the automatic layout already leaves."""
+    for o in (fig, *fig.axes):
+        if colors.to_hex(o.get_facecolor()) == _mapped['bg']: o.set_facecolor('none')
+    for a in fig.axes:
+        if a.images: a.grid(False)  # no lines across a picture
+    if fig.get_constrained_layout():
+        for a in fig.axes:
+            spec = a.get_subplotspec()
+            while spec is not None:
+                g = spec.get_gridspec()
+                for k in ('hspace', 'wspace', '_hspace', '_wspace'):
+                    if (vars(g).get(k) or 0) > 0.08: setattr(g, k, None)
+                spec = getattr(g, '_subplot_spec', None)
 def emit(fig):
     if getattr(fig, '_in_chat', False) or not (fig.axes or fig.texts or fig.images): return
     for a in fig.axes:
         for c in a.collections:
             if isinstance(c, QuadMesh): c.set_rasterized(True)   # as shapes, neighbouring cells show fine white lines between them
-    fig._in_chat = True; plain = not _own_look(fig); b = io.StringIO(); kw = dict(bbox_inches='tight', pad_inches=0.05, dpi=200, **(dict(facecolor='white') if plain and colors.to_rgba(fig.get_facecolor())[3] == 0 else {}))
+    fig._in_chat = True; _tidy(fig); plain = not _own_look(fig); b = io.StringIO(); kw = dict(bbox_inches='tight', pad_inches=0.05, dpi=200, **(dict(facecolor='white') if plain and colors.to_rgba(fig.get_facecolor())[3] == 0 else {}))
     _save(fig, b, format='svg', metadata=dict(Date=None, Creator=None, Format=None, Type=None), **kw); svg = b.getvalue(); svg = svg[svg.index('<svg'):]
     titles = [t for t in [getattr(fig, '_suptitle', None) and fig._suptitle.get_text(), *(a.get_title() or ' against '.join(filter(None, (a.get_ylabel(), a.get_xlabel()))) for a in fig.axes)] if t]
     d = dict(alt='; '.join(map(_plain, titles))[:300] or 'Figure', plain=plain, data=[])

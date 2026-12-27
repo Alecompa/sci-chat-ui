@@ -1,5 +1,6 @@
 {
   "name": "Muse Glimmer 30B Uncensored",
+  "base": "Muse Glimmer 30B",
   "order": 3,
   "about": "Muse with its refusals removed. Same settings as Muse.",
   "color": ["#4a4fb5", "#a3a6ff"],

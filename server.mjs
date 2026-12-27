@@ -69,7 +69,7 @@ const byChat = {
   GET: full,
   PATCH: (id, b) => { chats.set(id, { ...(typeof b.title === 'string' && { title: title(b.title) }), ...('pinned' in b && { pinned: +!!b.pinned }), ...('project' in b && { project: projects.get(b.project)?.id ?? null }) }); return {}; },
   DELETE: id => { chat.stop(id); chats.remove(id); tidyFolders(); return {}; },
-  review: (id, b) => { if (!chats.get(id)) throw oops('That chat does not exist', 404); if (!engine.MODELS[b.model]) throw oops('Unknown model'); jobs.giveWay(); chat.reply(id, { review: true, model: b.model, seq: +b.seq, back: b.back }); return full(id); },
+  review: (id, b) => { if (!chats.get(id)) throw oops('That chat does not exist', 404); if (!engine.MODELS[b.model]) throw oops('Unknown model'); if (b.model === messages.list(id).find(m => m.seq === +b.seq)?.meta.stats?.model) throw oops('Choose another model than the one that wrote the answer'); jobs.giveWay(); chat.reply(id, { review: true, model: b.model, seq: +b.seq, back: b.back }); return full(id); },
   stop: id => { chat.stop(id); return {}; },
   summarise: id => { chat.summarise(id); return {}; },
 };

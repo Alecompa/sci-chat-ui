@@ -29,7 +29,7 @@ It is made for simple, frequent questions. It does not replace your analysis cod
 - **Units and constants are built in.** Conversions and constants (CODATA) come from tested code, so the model need not remember them. Helpers for your own field can be added as a text file; nuclear astrophysics is included as an example, and only used when your question is about it.
 - **Numbers survive a rewrite.** After shortening or translating, each number and unit is compared with the original, and you see what changed or was left out. This check uses no AI.
 - **Links are checked.** A link that no search or document returned is flagged. BibTeX comes from the DOI or INSPIRE, not from the model.
-- **A second opinion.** The other model reads the question, the sources and the answer, recalculates if needed, and lists problems.
+- **A second opinion.** Another model of your choice reads the question, the sources and the answer, recalculates if needed, and lists problems.
 - **Answers from documents give page numbers.**
 
 **And repeatable.** The model files, the engine and the Python packages have fixed versions, and `setup.sh` checks the models and the engine against known checksums, so a colleague gets the same setup. A set of test questions with known answers shows whether a change of model or prompt made things better or worse. The wording of an answer can still differ from one run to the next; the code it ran is what you can run again.
