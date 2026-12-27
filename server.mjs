@@ -14,7 +14,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const FRAME = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'";
 const oops = (m, status = 400) => Object.assign(Error(m), { status });
 const body = (req, max = 2e6) => new Promise((ok, no) => { const b = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(oops('Too large', 413)); req.destroy(); } else b.push(d); }).on('end', () => ok(Buffer.concat(b))).on('error', no); });
-const view = m => ({ ...m, sent: undefined, content: m.role === 'tool' ? m.content.slice(0, 6000) : m.content });
+const view = m => ({ ...m, meta: { ...m.meta, pictures: undefined, figure: undefined }, sent: undefined, content: m.role === 'tool' ? m.content.slice(0, 6000) : m.content });
 const full = id => { const c = chats.get(id); if (!c) throw oops('That chat does not exist', 404); return { ...c, messages: messages.list(id).map(view), docs: chat.chatDocs(id).map(d => brief(docs.get(d))), split: chat.split(id), folderInfo: folders.status(c.folder), running: !!chat.getRun(id) }; };
 const brief = d => d && { id: d.id, name: d.name, unit: d.unit, npages: d.npages, tokens: d.tokens, ...(d.image && { image: d.image }) };
 const prefs = () => ({ about: settings.get('about', ''), exaKey: !!settings.get('exaKey'), model: engine.chosen(), ctx: engine.context(), pictures: engine.pictures(), agentCtx: pi.CTX, piFolder: pi.folder(), cacheGB: cache.limit() / 1e9, cacheUsed: cache.usage() });
@@ -41,7 +41,7 @@ const routes = {
   // macOS's own folder window, so that nobody has to type a path
   'POST /api/pick-folder': () => new Promise(ok => execFile('osascript', ['-e', 'tell current application to activate', '-e', 'POSIX path of (choose folder with prompt "Choose a folder")'], { timeout: 180000 }, (e, out) => ok({ folder: e ? null : out.trim().replace(/(.)\/$/, '$1') }))),
   'POST /api/use-folder': async b => folders.status(await useFolder(b.folder)) || {},
-  'GET /api/folder/files': (_, u) => folders.list(u.searchParams.get('path')).slice(0, 300).map(({ name, size }) => ({ name, size })),
+  'GET /api/folder/files': (_, u) => folders.list(u.searchParams.get('path')).map(({ name, size }) => ({ name, size })),
   'GET /api/folder': (_, u) => folders.status(u.searchParams.get('path')) || {},
   'POST /api/jobs': b => { jobs.add({ prompt: b.prompt, model: b.model, effort: b.effort, web: b.web, docs: b.docs, each: b.each !== false, project: projects.get(b.project)?.id }); return status(); },
   'POST /api/jobs/start': () => { jobs.start(); return status(); },
@@ -72,6 +72,7 @@ const byChat = {
   DELETE: id => { chat.stop(id); chats.remove(id); tidyFolders(); return {}; },
   review: (id, b) => { if (!chats.get(id)) throw oops('That chat does not exist', 404); if (!engine.MODELS[b.model]) throw oops('Unknown model'); if (b.model === messages.list(id).find(m => m.seq === +b.seq)?.meta.stats?.model) throw oops('Choose another model than the one that wrote the answer'); jobs.giveWay(); chat.reply(id, { review: true, model: b.model, seq: +b.seq, back: b.back }); return full(id); },
   stop: id => { chat.stop(id); return {}; },
+  steer: (id, b) => { chat.steer(id, { text: String(b.text || '').slice(0, 50000), now: !!b.now }); return {}; },
   summarise: id => { chat.summarise(id); return {}; },
 };
 function events(id, req, res) {

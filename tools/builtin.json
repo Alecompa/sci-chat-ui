@@ -107,6 +107,16 @@
       "required": [
         "code"
       ]
+    },
+    "pictures": {
+      "look": {
+        "type": "boolean",
+        "description": "You can see. true: you look at the figure before the user does. Set it whenever the figure has labels at points or peaks, more than three curves, several panels, or data with long tails or outliers. Not for simple plots."
+      },
+      "replace": {
+        "type": "boolean",
+        "description": "true when this run draws the figure you just looked at again, better"
+      }
     }
   },
   {

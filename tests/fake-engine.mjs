@@ -2,11 +2,19 @@
 import http from 'node:http'; import { writeFileSync, existsSync } from 'node:fs';
 const a = process.argv, opt = k => (a.includes(k) ? a[a.indexOf(k) + 1] : ''), model = process.env.FAKE_MODEL, dir = opt('--slot-save-path'), born = Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
 export const answer = (msgs, tools) => {
-  const raw = msgs.findLast(m => m.role === 'user').content, u = Array.isArray(raw) ? `{${raw.filter(p => p.type === 'image_url' && p.image_url.url.startsWith('data:image/jpeg;base64,')).length} seen} ` + raw.at(-1).text : raw, sys = msgs[0].content, last = msgs.at(-1);
+  const raw = msgs.findLast(m => m.role === 'user').content, u = Array.isArray(raw) ? `{${raw.filter(p => p.type === 'image_url' && /^data:image\/(jpeg|png);base64,/.test(p.image_url.url)).length} seen} ` + raw.at(-1).text : raw, sys = msgs[0].content, last = msgs.at(-1);
   if (sys.startsWith('You check another')) return { text: '**Small problems**\n- The unit should be MeV.' };
   if (/^LOOP/.test(u)) return { tool: ['look_at_files', { file: 'readme.txt' }] };
   if (/^STEPS/.test(u)) { const n = msgs.slice(msgs.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool').length, code = ["a = load('run_01.csv')['counts'].sum()\nplt.plot([1, 2]); print('first')", "bg = 1.2; eff, n = 0.04, 3; print('sum', a, n)", "import sys; sys.exit('no')", 'while True: a += 1', 'print(a)'][n]; if (code && !(n > 2 && !/SLOW/.test(u))) return { tool: ['run_python', { code }] }; }
+  if (/^DRAFT/.test(u)) {
+    const t = msgs.slice(msgs.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool'), saw = t.map(m => (Array.isArray(m.content) ? m.content.length - 1 : 0)).join(), code = "plt.plot([1, 2, 4]); plt.title('A')";
+    if (t.length < 2) return { tool: ['run_python', { code, look: !t.length, ...(t.length && { replace: true }) }] }; return { text: `saw ${saw}; ${Array.isArray(t[0].content) ? t[0].content.at(-1).text : t[0].content}` };
+  }
+  if (/^NAP/.test(u) && last.role !== 'tool') return { tool: ['run_python', { code: 'import time; time.sleep(1.2); print(5)' }] };
+  if (/^PAST/.test(u)) return { text: msgs.filter(m => m.role === 'assistant').map(m => m.content + (m.reasoning_content ? ' THOUGHT' : '')).join(' | ') };
+  if (/^EYES/.test(u)) return { text: Object.keys(tools.find(t => t.function.name === 'run_python').function.parameters.properties).join() };
   if (last.role === 'tool') return { text: 'Done: ' + last.content.slice(0, 200) };
+  if (/^THINK/.test(u)) return { think: 'hmm '.repeat(60), text: 'ok', slow: 60 };
   if (/^LONG/.test(u) || /LONG/.test(u)) return { text: 'word '.repeat(60), slow: 60 };
   if (/SHOW/.test(u)) return { tool: ['run_python', { code: "import sympy as sp\nx=sp.symbols('x')\nshow(pd.DataFrame({'run':[1,2],'E (keV)':[278.0,448.5]}))\nshow(sp.integrate(sp.exp(-x**2),(x,0,sp.oo)))\nimport lmfit, uncertainties, iminuit\nfig,ax=plt.subplots()\nm=ax.pcolormesh(np.eye(3)); fig.colorbar(m); plt.tight_layout()\nplt.savefig('x.png'); plt.close()" }] };
   if (/CHART/.test(u)) return { tool: ['run_python', { code: "x=np.linspace(0,10,50)\nplt.errorbar(x[::5],np.sin(x[::5]),yerr=.1,fmt='o',label='data')\nplt.plot(x,np.sin(x),label='fit')\nplt.xlabel('E (keV)')\nprint(convert('2 MeV','keV'))" }] };
@@ -43,6 +51,6 @@ http.createServer(async (q, r) => {
   const x = answer(j.messages, j.tools), t = (n, ms) => ({ predicted_n: n, predicted_ms: ms, prompt_n: 10, prompt_ms: 20, cache_n: Math.ceil(JSON.stringify([j.messages, j.tools]).length / 4) }); let gone = false; r.on('close', () => (gone = true));
   if (j.max_tokens === 1) { ev({ choices: [{ delta: { content: 'x' } }] }); return r.end(); }
   if (x.tool) ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c' + Date.now(), function: { name: x.tool[0], arguments: JSON.stringify(x.tool[1]) } }] }, finish_reason: 'tool_calls' }], timings: t(20, 200) });
-  else { const w = x.text.split(/(?<= )/); for (let i = 0; i < w.length && !gone; i++) { ev({ choices: [{ delta: { content: w[i] } }], timings: t(i + 1, (i + 1) * 30) }); await sleep(x.slow || 5); } ev({ choices: [{ delta: {}, finish_reason: 'stop' }], timings: t(w.length, w.length * 30) }); }
+  else { const w = [...(x.think || '').split(/(?<= )/).filter(Boolean).map(s => ({ reasoning_content: s })), ...x.text.split(/(?<= )/).map(s => ({ content: s }))]; for (let i = 0; i < w.length && !gone; i++) { ev({ choices: [{ delta: w[i] }], timings: t(i + 1, (i + 1) * 30) }); await sleep(x.slow || 5); } ev({ choices: [{ delta: {}, finish_reason: 'stop' }], timings: t(w.length, w.length * 30) }); }
   r.end('data: [DONE]\n\n');
 }).listen(+process.env.PORT, '127.0.0.1');

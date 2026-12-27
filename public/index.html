@@ -28,6 +28,7 @@
   <div id="scroll"><div id="log" aria-live="off"></div><button id="bottom" class="btn icon" hidden aria-label="Jump to the latest message"><svg><use href="#i-arrow-down"/></svg></button></div>
   <footer>
     <div id="notice" hidden role="status"></div>
+    <div id="waiting" hidden></div>
     <form id="form">
       <button type="button" id="ctx" popovertarget="ctx-pop" aria-label="Context use"><span class="bar" id="ctx-bar"></span><span id="ctx-text"></span><span id="ctx-key"></span></button>
       <div id="chips"></div>
@@ -37,6 +38,7 @@
         <button type="button" id="web" class="btn toggle" aria-pressed="true" title="Web search"><svg><use href="#i-web"/></svg>Web</button>
         <label class="pick" title="Slower, more careful"><svg><use href="#i-think"/></svg>Thinking<select id="effort" aria-label="Thinking"></select></label>
         <span class="gap"></span>
+        <button type="button" id="halt" class="btn icon" aria-label="Stop" title="Stop (Esc)" hidden><svg><use href="#i-stop"/></svg></button>
         <button id="send" class="btn primary icon" aria-label="Send"><svg><use href="#i-up"/></svg></button>
       </div>
     </form>

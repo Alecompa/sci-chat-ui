@@ -172,10 +172,11 @@ let DOING = { web_search: 'Searching the web for', search_papers: 'Searching pap
 const CALC = n => n === 'run_js' || n === 'run_python';
 function stepView(s, output) {
   const [ic, past] = NAMES[s.name] || ['gear', s.name], a = s.args || {}, what = CALC(s.name) ? '' : s.name === 'open_page' ? (s.sources?.[0]?.title || a.url || '') : s.name === 'read_document' ? s.label || a.document || '' : s.name === 'look_at_files' ? s.label || a.file || 'the folder' : a.query || s.label || '';
-  const d = el('details', 'step ' + (s.state || 'done'), `<summary>${icon(ic)}<span>${s.state === 'running' ? DOING[s.name] || s.name : s.state === 'failed' ? 'Could not finish: ' + (past || '').toLowerCase() : past} <em>${esc(what)}</em></span></summary>`);
+  const did = s.draft ? 'Checking the figure' : s.redrawn ? 'Drew a first version of the figure' : s.looked ? 'Ran a calculation and checked the figure' : past;
+  const d = el('details', 'step ' + (s.state || 'done'), `<summary>${icon(ic)}<span>${s.state === 'running' ? DOING[s.name] || s.name : s.state === 'failed' ? 'Could not finish: ' + (past || '').toLowerCase() : did} <em>${esc(what)}</em></span></summary>`);
   if (s.sources?.length) { const l = el('div', 'srcs'); for (const x of s.sources) if (/^https?:/.test(x.url)) { const k = el('a', '', esc(x.title)); k.href = x.url; k.target = '_blank'; k.rel = 'noreferrer noopener'; k.title = x.url; l.append(k); } d.append(l); }
   if (CALC(s.name) && a.code) d.append(el('pre', '', esc(a.code) + (output ? '\n\n→ ' + esc(output) : ''))); else if (output) d.append(el('pre', '', esc(output)));
-  if (!s.charts?.length) return d; const w = el('div'); w.append(d, ...s.charts.map(Rich.chart)); return w;
+  if (!s.charts?.length || s.draft) return d; const w = el('div'); w.append(d, ...s.charts.map(Rich.chart)); return w;
 }
 const thinkView = (text, open, label = 'Thinking') => { const d = el('details', 'think', `<summary>${icon('think')}<span>${label}</span></summary>`); const b = el('div', 'body'); b.textContent = text; d.append(b); d.open = !!open; return d; };
 function statText(s) { if (!s?.out) return ''; return [s.firstMs && `${dur(s.firstMs)} to first word`, s.rate && `${s.rate.toFixed(0)} tokens/s`, `${num(s.out)} tokens`, s.totalMs && dur(s.totalMs)].filter(Boolean).join(', '); }
@@ -192,7 +193,7 @@ function drawLog() {
       if (!box) log.append((box = el('article', 'reply')));
       if (m.reasoning) box.append(thinkView(m.reasoning));
       if (m.content) { const t = el('div'); box.append(t); Rich.render(t, m.content, true); if (m.meta.step) t.style.marginBottom = '10px'; }
-      for (const c of m.tool_calls || []) { const o = out[c.id]; let args = {}; try { args = JSON.parse(c.function.arguments); } catch {} box.append(stepView({ name: c.function.name, args, state: o?.meta.failed ? 'failed' : 'done', sources: o?.meta.sources, label: o?.meta.label, charts: o?.meta.charts }, o?.content)); }
+      for (const c of m.tool_calls || []) { const o = out[c.id]; let args = {}; try { args = JSON.parse(c.function.arguments); } catch {} box.append(stepView({ name: c.function.name, args, state: o?.meta.failed ? 'failed' : 'done', sources: o?.meta.sources, label: o?.meta.label, charts: o?.meta.charts, looked: o?.meta.looked, redrawn: o?.meta.redrawn }, o?.content)); }
       if (!m.meta.step) box.append(...endView(m, lastUser, i));
     }
     if (chat.summary && m.seq === chat.summary_seq) { log.querySelectorAll('.user,.reply').forEach(n => n.classList.add('old')); log.append(el('div', 'divide', 'Earlier messages summarised')); const d = el('details', '', '<summary>Show summary</summary>'), t = el('div'); d.append(t); Rich.render(t, chat.summary, true); log.append(d); box = null; }
@@ -280,16 +281,18 @@ function follow(id) {
     else if (L.phase === 'tools') t = 'Working';
     else if (L.phase === 'writing') t = L.kind === 'summary' ? 'Summarising the chat' : `${s.rate ? s.rate.toFixed(0) + ' tokens/s, ' : ''}${num(s.out || 0)} tokens, ${dur(Date.now() - L.t)}`;
     parts.phase.hidden = !t; spin.hidden = bar != null; track.hidden = bar == null; if (bar != null) track.firstChild.style.width = bar + '%'; if (label.textContent !== t) label.textContent = t; };
-  const steps = () => { const open = new Set([...parts.steps.querySelectorAll('details')].map((d, i) => (d.open ? i : -1))); parts.steps.innerHTML = ''; for (const s of L.steps) { if (s.reasoning) parts.steps.append(thinkView(s.reasoning)); if (s.content) { const t = el('div'); parts.steps.append(t); Rich.render(t, s.content, true); t.style.marginBottom = '10px'; } for (const x of s.steps) parts.steps.append(stepView(x)); } parts.steps.querySelectorAll('details').forEach((d, i) => (d.open = open.has(i))); };
+  const steps = () => { const open = new Set([...parts.steps.querySelectorAll('details')].map((d, i) => (d.open ? i : -1))); parts.steps.innerHTML = ''; for (const s of L.steps) { if (s.role === 'user') { const u = el('div', 'user'), b = el('div', 'bubble'); b.textContent = s.content; u.append(b); parts.steps.append(u); continue; } if (s.reasoning) parts.steps.append(thinkView(s.reasoning)); if (s.content) { const t = el('div'); parts.steps.append(t); Rich.render(t, s.content, true); t.style.marginBottom = '10px'; } for (const x of s.steps) parts.steps.append(stepView(x)); } parts.steps.querySelectorAll('details').forEach((d, i) => (d.open = open.has(i))); };
   stream = new EventSource(`/api/chats/${id}/events`); const on = (t, f) => stream.addEventListener(t, e => { if (live === L) f(JSON.parse(e.data)); });
-  on('snapshot', v => { Object.assign(L, v); if (L.kind === 'review') { title.hidden = false; title.textContent = `Second opinion from ${S.models[L.by]?.name || 'the other model'}`; } steps(); paint(); }); on('phase', v => { Object.assign(L, v); if (v.phase !== 'reading') L.progress = null; if (v.phase === 'tools') { L.content = L.reasoning = ''; } later(); });
+  on('snapshot', v => { Object.assign(L, v); if (L.kind === 'review') { title.hidden = false; title.textContent = `Second opinion from ${S.models[L.by]?.name || 'the other model'}`; } steps(); paint(); drawNotes(); }); on('phase', v => { Object.assign(L, v); if (v.phase !== 'reading') L.progress = null; if (v.phase === 'tools') { L.content = L.reasoning = ''; } later(); });
   on('progress', v => { L.progress = v; later(); }); on('stats', v => { L.stats = v; drawContext(); }); on('delta', v => { L[v.k] += v.s; later(); }); on('steps', v => { const stick = near(); L.steps = v; steps(); if (stick) toEnd(); }); on('problem', v => { L.problem = v.message; });
-  const end = async () => { clearInterval(clock); stream?.close(); stream = null; const s = $('#scroll'), stick = near(), top = s.scrollTop; live = null; const c = await api('/chats/' + id).catch(() => null); drawSend(); if (chat?.id !== id || !c) return; chat = c; settle(box); if (stick) toEnd(); else s.scrollTop = top; drawContext(); warnFull(); if (L.problem) notice(L.problem); refresh(); };
+  on('clear', () => { L.content = L.reasoning = ''; paint(); }); on('notes', v => { L.notes = v; drawNotes(); }); on('unsent', v => { box$().value = [...v, box$().value].filter(Boolean).join('\n\n'); grow(); });
+  const end = async () => { clearInterval(clock); stream?.close(); stream = null; const s = $('#scroll'), stick = near(), top = s.scrollTop; live = null; drawNotes(); const c = await api('/chats/' + id).catch(() => null); drawSend(); if (chat?.id !== id || !c) return; chat = c; settle(box); if (stick) toEnd(); else s.scrollTop = top; drawContext(); warnFull(); if (L.problem) notice(L.problem); refresh(); };
   on('done', end); on('idle', end); stream.onerror = () => { if (live === L) { stream?.close(); setTimeout(() => live === L && (live = null, box.remove(), openChat(id)), 1500); } };
   clock = setInterval(() => (live === L ? phase() : clearInterval(clock)), 500); drawSend(); phase(); toEnd();
 }
 // Keeps the finished reply's own DOM (so a running animation does not restart) and only adds the footer.
 function settle(box) {
+  if (chat.messages.findLast(x => x.role === 'user')?.meta.steer) return drawLog();
   const m = chat.messages.at(-1), user = [...chat.messages].reverse().find(x => x.role === 'user'); if (!m || m.role !== 'assistant' || m.meta.step || chat.summary_seq === m.seq) return drawLog();
   box.querySelector(':scope>.phase')?.remove(); box.querySelector(':scope>p.note')?.remove(); const t = box.children[box.children.length - 1]; Rich.render(t, m.content || '', true); const th = box.querySelector(':scope>.think span'); if (th) th.textContent = 'Thinking';
   const outs = chat.messages.filter(x => x.role === 'tool' && x.seq > user.seq); box.querySelectorAll('.step').forEach((d, i) => { const o = outs[i]; if (o && !d.querySelector('pre')) d.append(el('pre', '', esc(o.content))); else if (o) d.querySelector('pre').textContent += '\n\n→ ' + o.content; });
@@ -301,7 +304,16 @@ function warnFull() { const c = parts(); if (c.used / c.cap > 0.8) notice(`Conte
 
 /* ---------- composer ---------- */
 const box = $('#text'), grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };
-function drawSend() { const b = $('#send'); b.innerHTML = icon(busy() ? 'stop' : 'up'); b.setAttribute('aria-label', busy() ? 'Stop' : 'Send'); b.title = busy() ? 'Stop (Esc)' : 'Send (Enter)'; b.disabled = !busy() && !box.value.trim() && !attached.some(d => d.id); }
+// While an answer is being written, the button stops it, or sends what has been typed in the meantime.
+const box$ = () => $('#text'), steering = () => busy() && live.id && (live.kind || 'reply') === 'reply' && !!box.value.trim();
+function drawSend() { const b = $('#send'), halt = busy() && !steering(); b.innerHTML = icon(halt ? 'stop' : 'up'); b.setAttribute('aria-label', halt ? 'Stop' : 'Send'); b.title = halt ? 'Stop (Esc)' : busy() ? 'Send after the current step (Enter)' : 'Send (Enter)'; b.disabled = !busy() && !box.value.trim() && !attached.some(d => d.id); $('#halt').hidden = !steering(); }
+async function steer(o) { if (!live?.id) return; const id = live.id, text = o.text; if (text) { box.value = ''; grow(); drawSend(); } try { await api(`/chats/${id}/steer`, o); } catch (e) { if (text) { box.value = text; grow(); drawSend(); } notice(e.message); } }
+// Messages that wait for the current step to end.
+function drawNotes() {
+  const w = $('#waiting'), l = live?.notes || []; w.hidden = !l.length; w.innerHTML = ''; if (!l.length) return;
+  const t = el('span'); t.textContent = l.join(' · '); const now = el('button', 'btn small', 'Send now'); now.type = 'button'; now.title = 'Interrupt the current thought'; now.onclick = () => steer({ now: true });
+  const x = act('x', 'Take back', () => { const text = live.notes.join('\n\n'); steer({}).then(() => { box.value = [text, box.value].filter(Boolean).join('\n\n'); grow(); drawSend(); box.focus(); }); }); x.type = 'button'; w.append(el('small', '', 'After this step'), t, now, x);
+}
 let editing = null, folder = null, folderInfo = null;
 function edit(m) { if (busy()) return; editing = m.seq; box.value = m.content; attached = (m.meta.docs || []).map(d => ({ ...d })); drawChips(); grow(); drawSend(); box.focus(); notice('Sending replaces this message and all later ones.', 'Cancel', () => { editing = null; box.value = ''; attached = []; drawChips(); grow(); drawSend(); notice(); }); }
 function notice(t, label, f) { const n = $('#notice'); n.hidden = !t; n.innerHTML = ''; if (!t) return; n.append(el('span', '', esc(t))); if (label) { const b = el('button', 'btn small', label); b.type = 'button'; b.onclick = () => { notice(); f(); }; n.append(b); } const x = act('x', 'Dismiss', () => notice()); x.type = 'button'; if (label !== 'Cancel') n.append(x); }
@@ -315,9 +327,9 @@ async function send(o = {}) {
   } catch (e) { live = null; notice(e.message); drawSend(); }
 }
 Rich.onFix = t => send({ text: `The live snippet did not work. Error: ${t}. Please correct it and send the whole snippet again.` });
-$('#form').onsubmit = e => { e.preventDefault(); busy() ? stopReply() : send(); };
+$('#form').onsubmit = e => { e.preventDefault(); steering() ? steer({ text: box.value.trim() }) : busy() ? stopReply() : send(); }; $('#halt').onclick = () => stopReply();
 const stopReply = () => live?.id && api(`/chats/${live.id}/stop`, {});
-box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy()) send(); } }; box.oninput = () => { grow(); drawSend(); }; box.onfocus = () => ahead();
+box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (steering()) steer({ text: box.value.trim() }); else if (!busy()) send(); } }; box.oninput = () => { grow(); drawSend(); }; box.onfocus = () => ahead();
 // Office programs put a picture of the copied cells or text next to the text itself; then the text is what is wanted.
 box.onpaste = e => { let f = [...e.clipboardData.files]; if (!f.length || (e.clipboardData.getData('text/plain') && f.every(x => x.type.startsWith('image/')))) return; e.preventDefault(); const t = new Date().toLocaleTimeString('en-GB').replaceAll(':', '.'); upload(f.map(x => (/^image\.\w+$/.test(x.name) ? new File([x], `Pasted ${t}.${x.name.split('.').pop()}`, { type: x.type }) : x))); };
 // In a chat with a folder, Web starts off and is not remembered: a search could carry something from the files out of this Mac.
@@ -346,7 +358,13 @@ const FILE_ICON = n => (/\.(csv|tsv|dat|asc|tab|out|xy|xls[xm]?)$/i.test(n) ? 'f
 // What the folder holds. A click on a file puts its name into the message.
 $('#files-pop').addEventListener('toggle', async e => {
   if (e.newState !== 'open') return; const p = $('#files-pop'); p.innerHTML = ''; above(p, $('#chips')); const l = await api('/folder/files?path=' + encodeURIComponent(folder)).catch(() => []); if (!l.length) p.append(el('h3', '', 'No readable files'));
-  for (const f of l) { const b = el('button', 'pickfile', `${icon(FILE_ICON(f.name))}<span>${esc(f.name)}</span>`); b.type = 'button'; b.onclick = () => { p.hidePopover(); const v = box.value; box.value = v + (v && !/\s$/.test(v) ? ' ' : '') + f.name + ' '; grow(); drawSend(); box.focus(); }; p.append(b); }
+  const file = (f, name) => { const b = el('button', 'pickfile', `${icon(FILE_ICON(f.name))}<span>${esc(name)}</span>`); b.type = 'button'; b.title = f.name; b.onclick = () => { p.hidePopover(); const v = box.value; box.value = v + (v && !/\s$/.test(v) ? ' ' : '') + f.name + ' '; grow(); drawSend(); box.focus(); }; return b; };
+  // Files first, then the subfolders, closed; what is inside one is drawn when it is opened.
+  const level = (to, files, base) => {
+    const subs = new Map(); for (const f of files) { const r = f.name.slice(base.length), i = r.indexOf('/'); if (i < 0) to.append(file(f, r)); else subs.set(r.slice(0, i), [...(subs.get(r.slice(0, i)) || []), f]); }
+    for (const [d, inside] of subs) { const x = el('details', 'sub', `<summary class="pickfile">${icon('folder')}<span>${esc(d)}</span><small>${num(inside.length)}</small></summary>`), in_ = el('div'); x.append(in_); x.ontoggle = () => { if (x.open && !in_.firstChild) level(in_, inside, `${base}${d}/`); }; to.append(x); }
+  };
+  level(p, l, '');
 });
 $('#file').onchange = e => { upload([...e.target.files]); e.target.value = ''; };
 $('#attach-pop').addEventListener('toggle', async e => { if (e.newState !== 'open') return; const p = $('#attach-pop'); p.innerHTML = ''; above(p, $('#attach')); const b = el('button', 'pickdoc', `${icon('plus')}<span>Choose files…</span>`); b.type = 'button'; b.onclick = () => { p.hidePopover(); $('#file').click(); }; const g = el('button', 'pickdoc', `${icon('folder')}<span>Use a folder, read-only…</span>`); g.type = 'button'; g.onclick = async () => { p.hidePopover(); const r = await api('/pick-folder', {}).catch(() => ({})); if (r.folder) useFolder(r.folder); }; p.append(b, g); const l = await api('/docs'); if (l.length) p.append(el('h3', '', 'Used before'));
@@ -391,7 +409,7 @@ const cacheText = () => { $('#cache-use').textContent = `${(S.prefs.cacheUsed / 
 $('#prefs').addEventListener('close', async () => { if ($('#prefs').returnValue !== 'save') return; const k = $('#exa').value; Object.assign(S.prefs, await api('/prefs', { about: $('#about').value, cacheGB: +$('#cache-gb').value, ...(k && { exaKey: k }) })); $('#prefs').returnValue = ''; ahead(); });
 $('#panel').addEventListener('toggle', e => { $('#engine').setAttribute('aria-expanded', e.newState === 'open'); if (e.newState === 'open') { panelKey = ''; drawPanel(); } });
 async function openChat(id) {
-  document.body.classList.remove('drawer'); stream?.close(); stream = null; live = null; notice(); editing = null; chat = null; folder = null; folderInfo = null; attached = attached.filter(d => !d.fromProject);
+  document.body.classList.remove('drawer'); stream?.close(); stream = null; live = null; drawNotes(); notice(); editing = null; chat = null; folder = null; folderInfo = null; attached = attached.filter(d => !d.fromProject);
   if (id) try { chat = await api('/chats/' + id); } catch { history.replaceState(null, '', location.pathname); }
   if ((location.hash.slice(1) || null) !== (chat?.id || null)) return; folder = chat ? chat.folder || null : project()?.folder || null; folderInfo = chat ? chat.folderInfo : project()?.folderInfo || null; if (!chat && project() && !attached.length) attached = project().docs.map(d => ({ ...d, fromProject: true })); homeWeb(); drawChips(); drawLog(); drawSend(); drawContext(); drawChats(); if (chat?.running) follow(id); toEnd(); box.focus(); ahead();
 }

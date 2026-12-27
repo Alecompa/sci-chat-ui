@@ -59,6 +59,8 @@ Choose a folder with the paper clip, then ask: *What is in here? Work out the ha
 - **Contained**: it cannot change the folder, use the network or start programs. Web is off in these chats until you switch it on.
 - **Limited**: at most 12 steps per answer, 60 seconds and 2.5 GB per calculation. For work that has to change files or run for long, open pi from the same window.
 
+- **Steer it**: write while it works and press Enter. Your message is read after the current step, or at once with **Send now**. After Stop you can go on without waiting for the chat to be read again.
+
 Check the result as you would check a student's. In our tests, about one in five full analyses by Qwen4 was wrong. The app points out empty cells, unused corrections and bad fits, every calculation can be opened under the answer, and **Check with…** asks another model.
 
 ## Literature
@@ -72,6 +74,8 @@ It searches your Zotero library, OpenAlex (all fields), INSPIRE and arXiv, answe
 ![A plot with two peaks, and an answer that gives the position and height of each as approximate values](docs/images/picture.png)
 
 Qwen4 can look at a plot, a photo or a screenshot: attach or paste it, and switch on **Pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data: this example was drawn with peaks at 287 and 312 keV, 880 and 270 counts high, on a background of 60. With the switch off, and with Muse, only the text in a picture is read.
+
+With the switch on, Qwen4 can also check a difficult figure of its own before you see it, and draw it again if labels overlap or most of it is empty. The answer then takes longer, up to a few minutes, and a check does not catch everything.
 
 ## See what fills the context
 

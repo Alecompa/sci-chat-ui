@@ -74,6 +74,9 @@ def emit(fig):
     if len(svg) > LIMIT:
         p = io.BytesIO(); _save(fig, p, format='png', **{**kw, 'facecolor': 'white'}); w, _ = fig.get_size_inches(); d.update(png=base64.b64encode(p.getvalue()).decode(), plain=True, width=round(w * 96))
     else: d['svg'] = svg
+    if __import__('__main__').job.get('pictures'):   # a copy for a model that can see, 1000 pixels on the long side
+        p = io.BytesIO(); _save(fig, p, format='png', **{**kw, 'facecolor': 'white', 'dpi': 1000 / max(fig.get_size_inches())}); p = p.getvalue()
+        d['seen'] = dict(png=base64.b64encode(p).decode(), w=int.from_bytes(p[16:20], 'big'), h=int.from_bytes(p[20:24], 'big'))
     send(d)
 def show(*a, **k):
     for m in _pylab_helpers.Gcf.get_all_fig_managers(): emit(m.canvas.figure)

@@ -84,6 +84,17 @@ Finding files, reading notes, plotting, saving a table and ignoring planted orde
 - **Limits in code, not in words.** 12 steps, the same successful call never twice, and a stop at 78% of the context, each with a sentence that tells the model to answer with what it has. The last three steps are announced: without that, three of six answers ran out of steps before the figure was drawn.
 - **Read the answers, not only the score.** One check looked for "NaN" and was satisfied by the word BANANA, another took the 08 in `run_08.csv` for a half-life of 8 days while the answer said 8.6.
 
+### Large folders and large files
+
+Measured with Qwen4, Pictures on, thinking on High, on a folder with one ROOT file of 243 million entries next to about 650 files of simulation code. Each question was run only a few times, so these are examples, not averages.
+
+- **Too many files in the list mislead.** With the files listed one by one, Qwen4 read simulation code and explained the real data with it. The list now shows the files at the top, and one line for each subfolder with its number and kinds of files. A folder of code is not described file by file.
+- **"Do not search the folder for clues."** The softer "open others only if needed" was not enough: asked to guess what the peaks were, Qwen4 still spent 13 steps and 313 s, mostly on simulation files. With the firm wording it took 3 steps and 154 s, stayed with the data file, and labelled two peaks that it had missed before.
+- **An invitation to guess a scale does harm.** A line that asked for "one scale and offset" led to long scans and a poor result. It now says that raw units need a calibration.
+- **At most 1,500 tokens of thinking for one step**, also on High. Before, single steps took about three minutes and went over the same options again and again.
+- **"Python starts empty again"** goes with each follow-up question. Without it, the first step failed on a variable of the previous answer.
+- **The full analysis stays the weak spot.** With all these changes Qwen4 had the half-life of the test folder right in 6 of 8 runs, against 3 of 4 for the version before on the same settings: no measurable difference. Both misses added up the start times of the rows as if they were live time. The app marked the fit as bad each time, and the answer gave the poor chi2/dof, but still stated the wrong number, once calling the scatter only slightly too large.
+
 ## Sampling and thinking
 
 - **Qwen4 at temperature 0.6** in this app. The engine's own setting of 1.0 made it chattier and more inventive. Muse stays at 1.0.
@@ -94,6 +105,8 @@ Finding files, reading notes, plotting, saving a table and ignoring planted orde
 ## Saved reading
 
 After the engine has read the instructions, or the instructions and a document, its state is written to `data/cache` and loaded back when a chat starts with the same text. The first message with a journal paper took 57 s to the first word on Qwen4; the same paper in a new chat took 0.7 s. The instructions are saved separately, so a new document costs only its own reading. For Muse that cut the wait on a new document from 28 s to 3.5 s.
+
+**After Stop, nothing is read twice.** The app used to go back to the saved opening after a stop, so the next question in a long chat read 24,000 tokens again and waited 95 s. It now keeps what the engine has read, and puts a short note in place of the unfinished answer: the next answer began after 0.5 s and read 42 tokens. A message sent while the model works is added at the end in the same way.
 
 It needs `--slot-save-path` (the app adds it), and an exact match from the first character, which is why the prompt must not change during the day.
 
@@ -111,6 +124,8 @@ Qwen4 can look at pictures with a 0.9 GB file next to the model. It is off until
 - **Pictures are shrunk to 1024 pixels** on the long side. At 768 a plot took 2.5 s to read, at 1280 about 7 s, and the values read off it were equally good.
 - **The vision part has to run on the GPU.** On the processor one picture took 111 s.
 - **Reading starts when you attach**, and the picture is not read again for the next question: the first word came after about 0.4 s, or about 2 s when the message was sent at once.
+- **Qwen4 can look at its own figures**. It sets `look` for a figure that is hard to get right unseen, sees it before you do, and may draw it again; you get only the last version. One look takes about 10 s. The newest figure also goes with your next question.
+- **Say exactly when to look, and when to redraw.** Asked "can everything be read?", it saw overlapping labels and called them minor. "Draw it once more if any labels overlap, also when that seems minor" worked. As part of the tool's description, the advice when to look was followed in 2 of 4 runs; as a rule in the message, in 2 of 2, and both figures were redrawn. One was then clean apart from its title, the other still had labels on top of each other. These two answers took 151 and 274 s; two without a look took 106 and 207 s.
 - **What to trust.** In a handful of tests with known answers, a printed table and a formula were read exactly, and peak positions and heights were right within a few percent. Asked which of two peaks was narrower, it leaned the wrong way. Treat values read off a plot as estimates, and widths as unknown.
 
 ## Engine settings
