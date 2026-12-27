@@ -160,7 +160,7 @@ checks the app with a stand-in engine in under a minute; no model needed.
 node tests/run.mjs
 ```
 
-asks the running model 30 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
+asks the running model 34 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
 
 ## Built with
 
