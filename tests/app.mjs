@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process'; import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync, cpSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const APP = fileURLToPath(new URL('..', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'chat-app-')), PORT = process.env.TEST_PORT || '8096', EP = '8086', U = `http://127.0.0.1:${PORT}/api`, H = { 'X-Chat': '1', 'Content-Type': 'application/json' }, Q = 'qwen4-35b-a3b', M = 'muse-glimmer-1.5-30b';
 // The real profiles with a stand-in start script, plus one model on a server that is not llama.cpp.
-const P = dir + '/profiles'; cpSync(APP + 'profiles', P, { recursive: true });
+const P = dir + '/profiles'; cpSync(APP + 'profiles', P, { recursive: true }); for (const d of readdirSync(P)) if (!/^_|\.sh$/.test(d) && d !== Q && d !== M) rmSync(`${P}/${d}`, { recursive: true }); // only the two main models, whatever else is installed
 for (const m of [Q, M]) writeFileSync(`${P}/${m}/start.sh`, `#!/bin/zsh\nFAKE_MODEL=${m} exec "${process.execPath}" "${APP}tests/fake-engine.mjs" "$@"\n`, { mode: 0o755 });
 mkdirSync(P + '/remote'); writeFileSync(P + '/remote/profile.json', JSON.stringify({ name: 'Remote model', order: 9, engine: { type: 'openai', url: 'http://127.0.0.1:8087/v1', model: 'big-model', context: 20000 }, request: { top_k: 5 } }));
 cpSync(APP + 'tools', dir + '/tools', { recursive: true }); cpSync(APP + 'tools/_example-decay.mjs', dir + '/tools/decay.mjs');

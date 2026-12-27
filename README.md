@@ -73,6 +73,8 @@ A coloured bar shows how much of the model's memory is taken by the system promp
 
 The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B** (fast, for everyday questions) and **Muse Glimmer 30B** (slower and more careful, for proofreading and checking). Models, prompts, tools and the engine are plain files:
 
+Two optional profiles use the same settings with community versions whose refusals were removed: **Qwen4 35B Uncensored** ([tanarchy](https://huggingface.co/tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF)) and **Muse Glimmer 30B Uncensored** ([AtomicChat](https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF)). They answer requests that the originals refuse, on any topic, so do not offer them to other people without a filter. Each needs the files of its original as well. `setup.sh` asks before it downloads them (16 and 13 GB); answer no if you do not need them, or delete their folders in `profiles/`.
+
 - [docs/ADAPT.md](docs/ADAPT.md): use another model, engine or Mac, change what the models are told, add a tool.
 - [docs/TUNING.md](docs/TUNING.md): what we tuned for these two, why, and the measured gain.
 

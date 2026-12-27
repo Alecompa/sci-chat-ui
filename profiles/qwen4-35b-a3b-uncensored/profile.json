@@ -1,0 +1,25 @@
+{
+  "name": "Qwen4 35B Uncensored",
+  "order": 4,
+  "about": "Qwen4 with its refusals removed. Same settings as Qwen4.",
+  "color": ["#8a3f8f", "#dd95e2"],
+  "engine": { "type": "llama.cpp", "start": "start.sh" },
+  "efforts": ["off", "low", "high"],
+  "effort": "low",
+  "thinking": { "low": 256, "medium": 1500, "high": 6000 },
+  "sampling": { "temperature": 0.6 },
+  "template": { "current_date": "" },
+  "limits": { "inline": 12000, "results": 1500, "review": 16000 },
+  "vision": { "memoryGB": 1, "maxContext": 32768 },
+  "speed": { "read": 239, "write": 33 },
+  "pi": "qwen4-local/qwen4-35b-a3b-uncensored",
+  "download": {
+    "folder": "qwen4-35b-a3b-uncensored-gsq-rco",
+    "repo": "tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF",
+    "revision": "bad7184ee8bd64398632e0669824f06c1ce0853d",
+    "license": "apache-2.0",
+    "files": [
+      { "path": "Qwen4-35B-A3B-Uncensored-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf", "size": 15537914144, "sha256": "8be811ed163c82592387ca17a11b53ee52b708f3ba2acf95275082981dacb28c" }
+    ]
+  }
+}
