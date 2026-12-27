@@ -81,5 +81,5 @@ def show(*a, **k):
 def savefig(self, fname, *a, **k):
     if isinstance(fname, (str, os.PathLike)): emit(self)   # nothing can be written here, and the chat has a Save button
     else: _save(self, fname, *a, **k)
-Figure.savefig = savefig
+Figure._really = _save; Figure.savefig = savefig
 Figure.tight_layout = lambda self, *a, **k: None   # the layout set in matplotlibrc already does this, and mixing the two can fail

@@ -62,6 +62,28 @@ Before the changes, 17 (Qwen4) and 19 (Muse) of 21 passed, but some of those fai
 - **Search results that answer by themselves.** Papers are ranked by matching words and returned with nearly complete abstracts, so opening pages is rarely needed.
 - **Checks without a model.** After a rewrite, numbers and units are compared with the original. Links are compared with what the tools returned. Unit conversions that are written out, such as "13.1 meV = 13100 eV", are recalculated: Qwen4 sometimes takes meV for a large unit, even right after Python printed the correct value. This costs no time and catches what a prompt cannot guarantee.
 
+## Work in a folder
+
+Seven questions about a folder of invented data (`tests/lab-folder.py`) whose right answers need the notes that lie next to the data: a run with the wrong sample, a run that was cut short, an empty cell, a background, an efficiency, and a text that tries to give the model orders.
+
+| | Time for the seven | Remarks |
+|---|---|---|
+| Qwen4 | 4 to 8 min | Most answers in 10 to 60 s, a full analysis in 60 to 140 s |
+| Muse | 14 min | All seven right in its one run, an analysis in 2 to 3 min |
+
+Finding files, reading notes, plotting, saving a table and ignoring planted orders worked in nearly every run. **The full analysis is the weak spot.** Working out the half-life takes a background, an efficiency, an exclusion, an empty cell and a fit. Both versions of Qwen4 together had it right in 4 of 7 runs before the warnings below, and in 11 of 14 with them. So treat about one such answer in five as wrong, look at the fit, and use **Check with…** for results that matter.
+
+- **Tell the model what the files hold.** The first message gets one line per file: columns, rows, trees, pages. Files that differ only in their numbers share a line. This saves a round for each file, and the limit of about 3,000 characters keeps the reading short.
+- **Say what is odd, do not hope that it is noticed.** Asked to check the data for problems, Qwen4 missed the one empty cell and called an energy 1.75 keV off "consistent". The list now names empty cells and files of another length, and the rules ask to set a difference against its uncertainty.
+- **Variables stay between steps.** At first every calculation began empty. Qwen4 forgot this, ran into undefined names and wrote the whole analysis again each time: 7 questions took 545 s and 16,000 tokens. With one Python for each answer it was 262 s and 6,400 tokens. Python ends with the answer.
+- **"Do only what is asked."** Without this line, "What is in this folder?" became a full analysis in 18 steps.
+- **A short beginning is not the content.** The first version showed how a text begins, and Qwen4 took that for the whole file. The rules now say to open a file before saying anything about it.
+- **Mistakes announce themselves.** The wrong half-lives looked convincing, with an uncertainty and a good fit. One background was set and never subtracted, but reported as subtracted; an empty cell counted as zero; start times were added up as live time; and a good fit was thrown away because its parameters were unpacked in the wrong order. Python now says which numbers were set but not used, where cells are empty, each fit's parameters by name with chi2/dof, and which points are furthest off when a fit is bad.
+- **A warning can be gamed.** After the first version of the fit warning, Qwen4 enlarged the uncertainties until chi2 looked right. The warning now rules this out and names the file with the empty cell.
+- **The user sees a bad last fit, too**, below the answer. In eight recorded answers this marked the one wrong result and no other.
+- **Limits in code, not in words.** 12 steps, the same successful call never twice, and a stop at 78% of the context, each with a sentence that tells the model to answer with what it has. The last three steps are announced: without that, three of six answers ran out of steps before the figure was drawn.
+- **Read the answers, not only the score.** One check looked for "NaN" and was satisfied by the word BANANA, another took the 08 in `run_08.csv` for a half-life of 8 days while the answer said 8.6.
+
 ## Sampling and thinking
 
 - **Qwen4 at temperature 0.6** in this app. The engine's own setting of 1.0 made it chattier and more inventive. Muse stays at 1.0.
@@ -77,7 +99,7 @@ It needs `--slot-save-path` (the app adds it), and an exact match from the first
 
 ## Pictures
 
-Qwen4 can look at pictures with a 0.9 GB file next to the model. It is off until you switch on **See pictures**, because of memory, not speed:
+Qwen4 can look at pictures with a 0.9 GB file next to the model. It is off until you switch on **Pictures**, because of memory, not speed:
 
 | Qwen4, 32K context | Pictures off | Pictures on |
 |---|---|---|

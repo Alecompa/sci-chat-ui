@@ -1,6 +1,6 @@
-# Runs one calculation inside the sandbox set up by lib/python.mjs. Reads {code, files, folder, phys} on stdin, writes figures, tables and formulas as JSON lines to fd 3.
+# Runs calculations inside the sandbox set up by lib/python.mjs: one, or with "session" several that share their variables, one JSON line each. Reads {code, files, folder, phys} on stdin, writes figures, tables and formulas as JSON lines to fd 3.
 import sys, json, os, re, ast, math, types, traceback, importlib, importlib.util
-job = json.load(sys.stdin); PH = job['phys']; sys.setrecursionlimit(5000)
+_in = sys.stdin; job = json.loads(_in.readline()); sys.stdin = open(os.devnull); PH = job['phys']; sys.setrecursionlimit(5000)
 chan = os.fdopen(3, 'w')
 import tempfile; tempfile.tempdir = os.getcwd()  # some libraries ask where they could write when they load; nothing can be written there
 def _send(d): chan.write(json.dumps(d) + '\n'); chan.flush()
@@ -188,8 +188,8 @@ class _Lazy(types.ModuleType):
     def __getattr__(s, n):
         if n.startswith('__'): raise AttributeError(n)
         return getattr(importlib.import_module(s.__name__), n)
+import warnings
 if HAS('matplotlib'):
-    import warnings
     for _w in ('.*layout engine', '.*no gridspecs with layoutgrids', '.*tight_layout', 'Animation was deleted'): warnings.filterwarnings('ignore', _w)
     # matplotlib insists on a settings folder it could write to, although the list of fonts in it is all it needs, and that is made beforehand.
     _conf = {os.environ.get('MPLCONFIGDIR'), os.path.realpath(os.environ.get('MPLCONFIGDIR') or '/')}; _access = os.access; os.access = lambda p, *a, **k: True if str(p) in _conf else _access(p, *a, **k)
@@ -274,8 +274,12 @@ def _table(rows, k):
         except ValueError: t[c] = np.array(v, dtype=object).view(_Col)
     return t
 def load(name, sheet=None, **k):
-    """Read a table (CSV, TSV, Excel or columns of numbers) as a table (pandas if installed); other files as text."""
+    """Read a table (CSV, TSV, Excel or columns of numbers) as a table (pandas if installed); one tree, histogram or dataset of a ROOT or HDF5 file; other files as text."""
     p = '-.csv' if hasattr(name, 'read') else _find(name)
+    e = '' if isinstance(p, dict) else os.path.splitext(p)[1].lower()
+    if e in ('.root', '.h5', '.hdf5', '.hdf', '.npy', '.npz'):
+        L = _look(); sheet = sheet or k.pop('tree', None) or k.pop('key', None) or k.pop('name', None)
+        return L.read_root(p, sheet, k.get('columns') or k.get('branches')) if e == '.root' else L.read_np(p, sheet) if e in ('.npy', '.npz') else L.read_h5(p, sheet)
     if isinstance(p, dict):
         if sheet is None or isinstance(sheet, int): p = list(p.values())[sheet or 0]
         elif sheet in p: p = p[sheet]
@@ -294,6 +298,13 @@ def load(name, sheet=None, **k):
     if pd is None: return _table(rows, k)
     import io
     return pd.read_csv(io.StringIO('\n'.join(rows)), **k)
+def _look(): sys.path.append(os.path.dirname(os.path.abspath(__file__))); import look; return look
+def _inside(name=None):
+    """look('scan.csv'): columns, ranges and first rows of a file, or what a ROOT or HDF5 file holds."""
+    if not name: print('\n'.join(sorted(os.path.relpath(os.path.join(d, f), FOLDER) for d, _, fs in os.walk(FOLDER) for f in fs if not f.startswith('.'))[:200]) if FOLDER else ', '.join(FILES)); return
+    p = _find(name)
+    if not isinstance(p, dict): print(_look().look(p, load, name)); return
+    for s, f in p.items(): print(f'Sheet "{s}":'); print(_look().look(f, lambda _: load(name, s)))
 # Without pandas, the usual ways of reading a table still work and give a Table.
 if importlib.util.find_spec('pandas') is None:
     def _read(f, *a, sep=None, delimiter=None, sheet_name=None, **k): return load(os.path.basename(f) if isinstance(f, str) else f, sheet=sheet_name)
@@ -309,9 +320,55 @@ def _named(f):
     if not isinstance(f, str) or os.path.exists(f): return f
     f = _find(os.path.basename(f) if f.startswith('/') else f); return list(f.values())[0] if isinstance(f, dict) else f
 def _curve_fit(*a, **k): from scipy.optimize import curve_fit; return curve_fit(*a, **k)
-env = dict(__name__='__main__', np=np, numpy=np, math=math, plt=plt, phys=phys, convert=convert, kT=kT, gamow=gamow, sommerfeld=sommerfeld, gamow_curve=gamow_curve, load=load, show=show, display=show, curve_fit=_curve_fit, FILES=FILES, FOLDER=FOLDER, pd=_Lazy('pandas'))
+# ---------- save(): a file that the user can download from the chat. Nothing is written to the disk. ----------
+import io, base64
+_TEXT, _MAX = ('.csv', '.tsv', '.txt', '.md', '.json', '.tex', '.dat', '.py', '.svg', '.bib'), 4_000_000
+def save(name, thing=None, **k):
+    """save('results.csv', df): offer a file for download in the chat. Tables, arrays, text, dictionaries and figures."""
+    if not isinstance(name, (str, os.PathLike)): name, thing = thing, name  # the other way round
+    name = re.sub(r'[\x00-\x1f<>:"|?*\\]', '', os.path.basename(str(name or '')))[:80] or 'results.csv'; stem, e = os.path.splitext(name); e = e.lower(); lib = type(thing).__module__.split('.')[0]
+    fig = thing if hasattr(thing, 'savefig') else getattr(thing, 'figure', None)
+    if fig is not None and hasattr(fig, 'savefig'): e = e if e in ('.png', '.svg', '.pdf') else '.png'; b = io.BytesIO(); getattr(type(fig), '_really', type(fig).savefig)(fig, b, format=e[1:], bbox_inches='tight', dpi=200, **({} if e == '.svg' else dict(facecolor='white'))); data = b.getvalue()
+    elif isinstance(thing, bytes): data = thing
+    elif isinstance(thing, str): data = thing.encode()
+    else:
+        import pandas as pd
+        if isinstance(thing, pd.Series): thing = thing.to_frame()
+        if isinstance(thing, dict) and e != '.json': thing = pd.DataFrame(thing) if any(np.ndim(v) for v in thing.values()) else pd.DataFrame(list(thing.items()), columns=['', 'value'])
+        elif isinstance(thing, (list, tuple, np.ndarray)) and e != '.json': thing = pd.DataFrame(thing)
+        if isinstance(thing, pd.DataFrame):
+            if e not in ('.csv', '.tsv', '.txt', '.dat', '.json', '.md', '.tex'): e = '.csv'
+            named = k.get('index', not isinstance(thing.index, pd.RangeIndex)); data = (thing.to_json(orient='records', indent=1) if e == '.json' else thing.to_latex(index=named) if e == '.tex' else _to_csv(thing, index=named, sep=',' if e in ('.csv', '.md') else '\t')).encode()
+        else: e = '.json'; data = json.dumps(thing, indent=1, default=lambda v: v.tolist() if hasattr(v, 'tolist') else str(v)).encode()
+    if len(data) > _MAX: raise ValueError(f'{name} would be {len(data) / 1e6:.0f} MB; files for download can have up to {_MAX // 1000000} MB. Save a summary instead.')
+    text = e in _TEXT; _send(dict(file=stem + e, size=len(data), **(dict(text=data.decode('utf-8', 'replace')) if text else dict(b64=base64.b64encode(data).decode()))))
+class _Out:
+    """open('results.csv', 'w') and the like: becomes a file for download when it is closed."""
+    all = []
+    def __init__(s, name, mode): s.name, s.f, s.done = name, io.BytesIO() if 'b' in mode else io.StringIO(), False; _Out.all.append(s)
+    def __getattr__(s, n): return getattr(s.f, n)
+    def __iter__(s): return iter(s.f)
+    def __enter__(s): return s
+    def __exit__(s, *a): s.close()
+    def close(s):
+        if not s.done: s.done = True; save(s.name, s.f.getvalue())
+def _to_csv(d, path=None, *a, **k):
+    import pandas as pd; f = getattr(pd.DataFrame, '_to_csv', pd.DataFrame.to_csv)
+    if not isinstance(path, (str, os.PathLike)): return f(d, path, *a, **k)
+    save(path, f(d, None, *a, **k))
+if job.get('folder') or 'to_csv' in job['code'] or 'to_excel' in job['code']:
+    if HAS('pandas'):
+        import pandas as _P; _P.DataFrame._to_csv = _P.DataFrame.to_csv; _P.DataFrame.to_csv = _to_csv; _P.Series.to_csv = lambda s, path=None, *a, **k: _to_csv(s.to_frame(), path, *a, **k)
+        _P.DataFrame.to_excel = lambda d, path=None, *a, **k: save(os.path.splitext(str(path))[0] + '.csv', d)
+_savetxt = np.savetxt
+def _np_savetxt(f, *a, **k):
+    if not isinstance(f, (str, os.PathLike)): return _savetxt(f, *a, **k)
+    b = io.StringIO(); _savetxt(b, *a, **k); save(f, b.getvalue())
+np.savetxt = _np_savetxt; os.makedirs = os.mkdir = lambda *a, **k: None  # no folders are needed for files that go to the chat
+env = dict(save=save, look=_inside, __name__='__main__', np=np, numpy=np, math=math, plt=plt, phys=phys, convert=convert, kT=kT, gamow=gamow, sommerfeld=sommerfeld, gamow_curve=gamow_curve, load=load, show=show, display=show, curve_fit=_curve_fit, FILES=FILES, FOLDER=FOLDER, pd=_Lazy('pandas'))
 _open = open
 def _user_open(f, mode='r', *a, **k):
+    if set(mode) & set('wax'): return _Out(f, mode)
     if set(mode) <= set('rbt'):
         try: f = _named(f)
         except FileNotFoundError:
@@ -322,19 +379,77 @@ def _fmt(v):
     import numbers
     if type(v).__module__.startswith('sympy'): return str(v)
     return f'{v:.8g}' if isinstance(v, numbers.Real) and not isinstance(v, (bool, numbers.Integral)) else str(v)
-src = job['code']
-try:
-    np.set_printoptions(precision=6, suppress=False, linewidth=140, threshold=60, legacy='1.25')  # 27.8 instead of np.float64(27.8)
-    try: tree = ast.parse(src)
-    except SyntaxError as e: print(f'SyntaxError on line {e.lineno}: {e.msg}'); sys.exit(1)
-    last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
-    exec(compile(tree, 'code', 'exec'), env)
-    if last is not None:
-        v = eval(compile(ast.Expression(last.value), 'code', 'eval'), env)
-        drawn = lambda q: isinstance(q, (_Axes, _Fig)) or type(q).__module__.split('.')[0] in ('matplotlib', 'seaborn', 'mpl_toolkits')
-        if v is not None and not drawn(v) and not (isinstance(v, (list, tuple, np.ndarray)) and len(v) and any(drawn(q) for q in np.ravel(np.array(v, object)) if q is not None)): print(', '.join(map(_fmt, v)) if isinstance(v, tuple) else _fmt(v))
-    _flush()
-except SystemExit: raise
-except BaseException as e:
-    sys.stdout.flush(); tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'code']; _flush()
-    print(f"{type(e).__name__}{f' on line {tb[-1].lineno}' if tb else ''}: {e}"); sys.stdout.flush(); sys.exit(1)
+warnings.filterwarnings('ignore', category=SyntaxWarning)
+np.set_printoptions(precision=6, suppress=False, linewidth=140, threshold=60, legacy='1.25')  # 27.8 instead of np.float64(27.8)
+# What a small model tends to pass over or mix up is said by the app, as soon as it happens: empty cells, the result of a fit with the names of its parameters
+# (they were once unpacked in the wrong order), fits that do not describe the data, and numbers that were set but never used.
+_told = {}; _fits = [0]
+def _gaps(d, name):
+    try: gaps = {str(c): [int(i) + 1 for i in np.flatnonzero(d[c].isna())] for c in d.columns}
+    except Exception: return d
+    gaps = {c: r for c, r in gaps.items() if r}; key = (str(name), str(gaps))
+    if gaps and key not in _told:
+        _told[key] = str(name); print(f"[{name}: " + '; '.join(f"{len(r)} empty cell{'s' if len(r) > 1 else ''} in {c} (row {', '.join(map(str, r[:5]))}{'…' if len(r) > 5 else ''})" for c, r in list(gaps.items())[:5]) + '. Use only the rows that have a value, for the time as well as for the sums: d = d.dropna()]')
+    return d
+def _watch():
+    if HAS('scipy'):
+        from scipy import optimize, stats; plain = optimize.curve_fit
+        def curve_fit(f, xdata, ydata, p0=None, sigma=None, *a, **k):
+            r = plain(f, xdata, ydata, p0, sigma, *a, **k)
+            try:
+                _fits[0] += 1; v, e = np.atleast_1d(r[0]), np.sqrt(np.diag(np.atleast_2d(r[1]))); said = ''
+                import inspect; names = list(inspect.signature(f).parameters)[1:]; names = names if len(names) == len(v) else [f'p{i}' for i in range(len(v))]
+                y = np.asarray(ydata, float); n = len(y) - len(v); bad = ''
+                if sigma is not None and y.ndim == 1 and np.shape(sigma) in ((), y.shape) and n > 0:
+                    pull = np.asarray((y - f(np.asarray(xdata) if isinstance(xdata, (list, tuple)) else xdata, *v)) / np.asarray(sigma, float), float); c = float((pull ** 2).sum()); said = f'; chi2/dof = {c / n:.3g}'
+                    if stats.chi2.sf(c, n) < 0.02:
+                        x = np.asarray(xdata); at = lambda i: f'point {i + 1}' + (f' (x = {x[i]:.6g})' if x.ndim == 1 else ''); seen = ', '.join(sorted(set(_told.values())))
+                        bad = f". This does not describe the data. Furthest off: {', '.join(f'{at(i)} by {pull[i]:+.1f} sigma' for i in np.argsort(-abs(pull))[:3])}. Find the mistake in the input (units, times, corrections, bad points{'; empty cells were seen in ' + seen if seen else ''}) or in the model. Do not enlarge the uncertainties to hide it. If it stays, say so in the answer"
+                if _fits[0] <= 6 or bad and _fits[0] <= 12: print(f"[curve_fit: {', '.join(f'{k} = {a:.6g} ± {b:.2g}' for k, a, b in zip(names, v, e))}{said}{bad}]")
+            except Exception: pass
+            return r
+        curve_fit.__doc__ = plain.__doc__; optimize.curve_fit = curve_fit
+    if HAS('pandas'):
+        import pandas as pd; read, own = pd.read_csv, env['load']
+        def read_csv(name, *a, **k): d = read(name, *a, **k); return _gaps(d, name) if isinstance(name, (str, os.PathLike)) and isinstance(d, pd.DataFrame) else d
+        def load(name, *a, **k): d = own(name, *a, **k); return _gaps(d, name) if isinstance(name, str) and name.lower().endswith(('.csv', '.tsv', '.txt', '.dat', '.asc', '.tab', '.out', '.xy', '.xlsx', '.xls')) and isinstance(d, pd.DataFrame) else d
+        pd.read_csv = read_csv; env['load'] = load
+def _unused(tree):
+    """Numbers that a piece of code sets and never uses. A model once set the background, forgot to subtract it, and reported it as subtracted."""
+    number = lambda v: any(isinstance(n, ast.Constant) and type(n.value) in (int, float) for n in ast.walk(v)) and all(isinstance(n, (ast.Constant, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop)) and not isinstance(getattr(n, 'value', 0), str) for n in ast.walk(v))
+    put, used = {}, {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    for s in tree.body:
+        if not isinstance(s, ast.Assign): continue
+        for t in s.targets:
+            for k, v in (zip(t.elts, s.value.elts) if isinstance(t, ast.Tuple) and isinstance(s.value, ast.Tuple) and len(t.elts) == len(s.value.elts) else [(t, s.value)]):
+                if isinstance(k, ast.Name) and number(v): put[k.id] = 1
+    text = ' '.join(n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str))
+    return [k for k in put if k not in used and k != '_' and f'@{k}' not in text]
+def _run(src):
+    """Runs one piece of code like a notebook cell. Returns whether it worked."""
+    _fits[0] = 0
+    try:
+        try: tree = ast.parse(src)
+        except SyntaxError as e: print(f'SyntaxError on line {e.lineno}: {e.msg}'); return False
+        idle = _unused(tree) if job.get('session') else []
+        last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
+        exec(compile(tree, 'code', 'exec'), env)
+        if last is not None:
+            v = eval(compile(ast.Expression(last.value), 'code', 'eval'), env)
+            drawn = lambda q: isinstance(q, (_Axes, _Fig)) or type(q).__module__.split('.')[0] in ('matplotlib', 'seaborn', 'mpl_toolkits')
+            if v is not None and not drawn(v) and not (isinstance(v, (list, tuple, np.ndarray)) and len(v) and any(drawn(q) for q in np.ravel(np.array(v, object)) if q is not None)): print(', '.join(map(_fmt, v)) if isinstance(v, tuple) else _fmt(v))
+        for o in _Out.all: o.close()
+        if idle: print(f"[Set but not used in this run: {', '.join(idle[:8])}. If one is a correction or an uncertainty, it is NOT in the result yet.]")
+        _flush(); return True
+    except SystemExit as e:
+        if job.get('session'): return not e.code
+        raise
+    except BaseException as e:
+        sys.stdout.flush(); tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == 'code']; _flush()
+        print(f"{type(e).__name__}{f' on line {tb[-1].lineno}' if tb else ''}: {e}{' (variables are kept only while you work on one answer: load the data again)' if isinstance(e, NameError) and job.get('session') else ''}"); return False
+    finally: _Out.all.clear(); sys.stdout.flush(); sys.stderr.flush()
+if not job.get('session'): sys.exit(0 if _run(job['code']) else 1)
+_watch()
+while job:
+    good = _run(job['code']); _send(dict(end=job['id'])); print(f"\x1e{job['id']} {int(good)}", flush=True)
+    job = dict(json.loads(_in.readline() or '{}'), session=True); job = 'code' in job and job

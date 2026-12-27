@@ -2,7 +2,7 @@
   "name": "Muse Glimmer 30B Uncensored",
   "base": "Muse Glimmer 30B",
   "order": 3,
-  "about": "Muse with its refusals removed. Same settings as Muse.",
+  "about": "Muse without refusals.",
   "color": ["#4a4fb5", "#a3a6ff"],
   "engine": { "type": "llama.cpp", "start": "start.sh" },
   "efforts": ["low", "medium", "high"],

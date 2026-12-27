@@ -74,7 +74,13 @@ const Rich = (() => {
     return row(box, button('Copy as CSV', b => copy(b, spec.csv), 'copy'));
   }
   function formula(spec) { const box = document.createElement('figure'); box.className = 'chart formula'; box.innerHTML = `<div class="md">${tex(spec.tex, true)}</div>`; return row(box, button('Copy LaTeX', b => copy(b, spec.tex), 'copy')); }
+  // A file made by a calculation. It exists only in the chat until the user downloads it.
+  function made(spec) {
+    const box = document.createElement('div'), n = spec.size < 1000 ? `${spec.size} bytes` : spec.size < 1e6 ? `${Math.round(spec.size / 1000)} kB` : `${(spec.size / 1e6).toFixed(1)} MB`; box.className = 'made'; box.innerHTML = `${icon('doc')}<span>${esc(spec.file)}</span><small>${n}</small>`;
+    box.append(button('Download', () => { const u = URL.createObjectURL(new Blob([spec.text ?? Uint8Array.from(atob(spec.b64), c => c.charCodeAt(0))], { type: 'application/octet-stream' })); save(spec.file, u); setTimeout(() => URL.revokeObjectURL(u), 5000); }, 'save')); return box;
+  }
   function chart(spec) {
+    if (spec.file) return made(spec);
     if (spec.svg || spec.png) return figure(spec); if (spec.table) return table(spec); if (spec.tex != null) return formula(spec);
     const box = document.createElement('figure'); box.className = 'chart'; const at = document.createElement('div'); box.append(at);
     row(box, button('Copy data', b => copy(b, toCsv(spec.series)), 'copy')); let w = 0;
@@ -143,7 +149,7 @@ const Rich = (() => {
     const run = () => {
       if (frame) { frames.delete(frame); frame.remove(); } err.remove(); box.classList.add('live'); pre.hidden = true; tog.hidden = big.hidden = false; tog.textContent = 'Show code';
       frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.title = 'Snippet'; frame.src = '/frame.html';
-      const me = frame; let loaded = false; frames.set(me, { load: () => { if (!loaded) { loaded = true; me.contentWindow.postMessage({ doc: page(code, kind) }, '*'); } }, size: h => (me.style.height = Math.min(720, Math.max(40, h)) + 'px'), ok: () => err.remove(), error: t => { err.textContent = 'The snippet hit an error: ' + t + '. '; if (api.onFix) { const b = button('Ask the model to fix it', () => api.onFix(t)); b.classList.remove('ghost'); err.append(b); } box.append(err); } });
+      const me = frame; let loaded = false; frames.set(me, { load: () => { if (!loaded) { loaded = true; me.contentWindow.postMessage({ doc: page(code, kind) }, '*'); } }, size: h => (me.style.height = Math.min(720, Math.max(40, h)) + 'px'), ok: () => err.remove(), error: t => { err.textContent = 'Error: ' + t + '. '; if (api.onFix) { const b = button('Fix it', () => api.onFix(t)); b.classList.remove('ghost'); err.append(b); } box.append(err); } });
       head.after(frame); go.innerHTML = icon('redo') + 'Restart'; label.textContent = kind === 'js' ? 'Output' : 'Live snippet';
     };
     const go = button('Run', run), tog = button('Show code', () => { pre.hidden = !pre.hidden; tog.textContent = pre.hidden ? 'Show code' : 'Hide code'; }), big = button('Expand', () => { big.textContent = box.classList.toggle('big') ? 'Close' : 'Expand'; });

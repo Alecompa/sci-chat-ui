@@ -51,6 +51,16 @@ Ask for a plot and it is drawn with matplotlib and shown in the chat, in light a
 
 Code runs in a locked-down process: no network, no writing, and no reading of your files except the ones you attach or the folder you choose.
 
+## Work on a folder of data
+
+Choose a folder with the paper clip, then ask: *What is in here? Work out the half-life and show the decay curve. Check the data for problems.* The model sees a short list of the files (columns, rows, empty cells, trees and histograms, pages), opens what it needs, reads your notes, calculates in small steps, and answers with figures, tables and files to download.
+
+- **Reads** CSV and other text tables, Excel, ROOT, HDF5, NumPy, PDF, Word, notebooks and text.
+- **Contained**: it cannot change the folder, use the network or start programs. Web is off in these chats until you switch it on.
+- **Limited**: at most 12 steps per answer, 60 seconds and 2.5 GB per calculation. For work that has to change files or run for long, open pi from the same window.
+
+Check the result as you would check a student's. In our tests, about one in five full analyses by Qwen4 was wrong. The app points out empty cells, unused corrections and bad fits, every calculation can be opened under the answer, and **Check with…** asks another model.
+
 ## Literature
 
 ![Two recent papers, each with a one-sentence summary and a link](docs/images/papers.png)
@@ -61,7 +71,7 @@ It searches your Zotero library, OpenAlex (all fields), INSPIRE and arXiv, answe
 
 ![A plot with two peaks, and an answer that gives the position and height of each as approximate values](docs/images/picture.png)
 
-Qwen4 can look at a plot, a photo or a screenshot: attach or paste it, and switch on **See pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data: this example was drawn with peaks at 287 and 312 keV, 880 and 270 counts high, on a background of 60. With the switch off, and with Muse, only the text in a picture is read.
+Qwen4 can look at a plot, a photo or a screenshot: attach or paste it, and switch on **Pictures** in the engine menu. It is off at first because it needs about 1 GB more memory. Values read off a plot are estimates, not data: this example was drawn with peaks at 287 and 312 keV, 880 and 270 counts high, on a background of 60. With the switch off, and with Muse, only the text in a picture is read.
 
 ## See what fills the context
 
@@ -73,7 +83,7 @@ A coloured bar shows how much of the model's memory is taken by the system promp
 
 The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B** (fast, for everyday questions) and **Muse Glimmer 30B** (slower and more careful, for proofreading and checking). Models, prompts, tools and the engine are plain files:
 
-Two optional profiles use the same settings with community versions whose refusals were removed: **Qwen4 35B Uncensored** ([tanarchy](https://huggingface.co/tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF)) and **Muse Glimmer 30B Uncensored** ([AtomicChat](https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF)). They answer requests that the originals refuse, on any topic, so do not offer them to other people without a filter. Each needs the files of its original as well. `setup.sh` asks before it downloads them (16 and 13 GB); answer no if you do not need them, or delete their folders in `profiles/`.
+Two optional profiles, behind a switch next to each model, use the same settings with community versions whose refusals were removed: **Qwen4 35B Uncensored** ([tanarchy](https://huggingface.co/tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF)) and **Muse Glimmer 30B Uncensored** ([AtomicChat](https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF)). They answer requests that the originals refuse, on any topic, so do not offer them to other people without a filter. Each needs the files of its original as well. `setup.sh` asks before it downloads them (16 and 13 GB); answer no if you do not need them, or delete their folders in `profiles/`.
 
 - [docs/ADAPT.md](docs/ADAPT.md): use another model, engine or Mac, change what the models are told, add a tool.
 - [docs/TUNING.md](docs/TUNING.md): what we tuned for these two, why, and the measured gain.
@@ -138,9 +148,9 @@ Chats, documents and settings are in `data/`, which Git ignores. Copy that folde
 | `lib/profiles.mjs`, `prompts.mjs` | Read the files above and decide which rules a message needs |
 | `lib/engine.mjs` | Starts, stops and watches the engine |
 | `lib/chat.mjs` | The reply loop, read-ahead, context shares, summaries, second opinions |
-| `lib/cache.mjs` | Saved reading, so that documents open again at once |
+| `lib/cache.mjs` | Document cache, so that documents open again at once |
 | `lib/tools.mjs`, `net.mjs`, `zotero.mjs`, `bibtex.mjs` | Web and paper search, page reading, document search |
-| `lib/python.mjs`, `lib/py/run.py` | Calculations in a macOS sandbox, with units and charts |
+| `lib/python.mjs`, `lib/py/run.py`, `look.py` | Calculations in a macOS sandbox, with units and charts; a first look into data files |
 | `lib/docs.mjs`, `xlsx.mjs`, `ocr.js`, `folders.mjs` | Text from files, scans and folders |
 | `lib/check.mjs` | Compares numbers and links, without a model |
 | `lib/jobs.mjs`, `pi.mjs`, `store.mjs` | The queue, the Open pi button, the database |
@@ -160,7 +170,7 @@ checks the app with a stand-in engine in under a minute; no model needed.
 node tests/run.mjs
 ```
 
-asks the running model 34 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some.
+asks the running model 34 short questions and checks the answers. Run it after changing a prompt or a model; `node tests/run.mjs gamow plot` runs only some. `node tests/run.mjs folder` asks seven questions about a small folder of invented data with known answers.
 
 ## Built with
 

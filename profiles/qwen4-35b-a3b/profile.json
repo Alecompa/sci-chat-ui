@@ -1,7 +1,7 @@
 {
   "name": "Qwen4 35B",
   "order": 1,
-  "about": "Fast. Best for everyday questions, search and long jobs.",
+  "about": "Fast. Best for everyday questions and search.",
   "color": ["#0a7558", "#4fc6a2"],
   "engine": { "type": "llama.cpp", "start": "start.sh" },
   "efforts": ["off", "low", "high"],

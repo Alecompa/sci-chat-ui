@@ -108,5 +108,21 @@
         "code"
       ]
     }
+  },
+  {
+    "name": "look_at_files",
+    "description": "See what a file of the user's folder holds: columns, ranges, comments and first rows of a table, trees and histograms of a ROOT file, the start of a document. A pattern lists files.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "File name, or a pattern such as \"runs/*.csv\""
+        }
+      },
+      "required": [
+        "file"
+      ]
+    }
   }
 ]

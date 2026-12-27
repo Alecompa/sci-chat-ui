@@ -2,7 +2,7 @@
   "name": "Qwen4 35B Uncensored",
   "base": "Qwen4 35B",
   "order": 4,
-  "about": "Qwen4 with its refusals removed. Same settings as Qwen4.",
+  "about": "Qwen4 without refusals.",
   "color": ["#8a3f8f", "#dd95e2"],
   "engine": { "type": "llama.cpp", "start": "start.sh" },
   "efforts": ["off", "low", "high"],

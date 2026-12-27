@@ -41,6 +41,7 @@ const routes = {
   // macOS's own folder window, so that nobody has to type a path
   'POST /api/pick-folder': () => new Promise(ok => execFile('osascript', ['-e', 'tell current application to activate', '-e', 'POSIX path of (choose folder with prompt "Choose a folder")'], { timeout: 180000 }, (e, out) => ok({ folder: e ? null : out.trim().replace(/(.)\/$/, '$1') }))),
   'POST /api/use-folder': async b => folders.status(await useFolder(b.folder)) || {},
+  'GET /api/folder/files': (_, u) => folders.list(u.searchParams.get('path')).slice(0, 300).map(({ name, size }) => ({ name, size })),
   'GET /api/folder': (_, u) => folders.status(u.searchParams.get('path')) || {},
   'POST /api/jobs': b => { jobs.add({ prompt: b.prompt, model: b.model, effort: b.effort, web: b.web, docs: b.docs, each: b.each !== false, project: projects.get(b.project)?.id }); return status(); },
   'POST /api/jobs/start': () => { jobs.start(); return status(); },
@@ -53,11 +54,11 @@ const routes = {
     let id = b.chat; if (id && !chats.get(id)) throw oops('That chat does not exist', 404);
     if (id && chat.getRun(id)) throw oops('A reply is already being written in this chat.', 409);
     const model = engine.MODELS[b.model] ? b.model : engine.chosen(); if (id && jobs.running()?.chat === id) throw oops('This chat belongs to a job that is still running.', 409); jobs.giveWay();
-    if (id && 'folder' in b) chats.set(id, { folder: await useFolder(b.folder) });
+    if (id && 'folder' in b) { const f = await useFolder(b.folder); chats.set(id, { folder: f }); if (f) await folders.ready(f); }
     if (b.redo) messages.cutFrom(id, b.redo); // write the last reply again
     else {
       const q = text || (attached.every(d => docs.get(d.id).image) ? (attached.length > 1 ? 'Describe these pictures.' : 'Describe this picture.') : 'Summarise this document.');
-      if (!id) { const p = projects.get(b.project); id = chats.create(title(text || docs.get(attached[0].id).name), { project: p?.id, folder: await useFolder('folder' in b ? b.folder : p?.folder) }); const f = chats.get(id).folder; if (f) await Promise.race([folders.index(f), new Promise(z => setTimeout(z, 2500))]); }
+      if (!id) { const p = projects.get(b.project); id = chats.create(title(text || docs.get(attached[0].id).name), { project: p?.id, folder: await useFolder('folder' in b ? b.folder : p?.folder) }); const f = chats.get(id).folder; if (f) await folders.ready(f); }
       if (b.edit) { const first = messages.list(id)[0]; messages.cutFrom(id, b.edit); if (first?.seq === b.edit && chats.get(id).title === title(first.content)) chats.set(id, { title: title(q) }); }
       chat.addMessage(id, q, attached, model, b.web !== false, brief);
     }

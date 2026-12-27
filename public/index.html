@@ -20,7 +20,7 @@
   <header>
     <button id="menu" class="btn icon" aria-label="Show or hide conversations"><svg><use href="#i-side"/></svg></button>
     <h1 id="title">New chat</h1>
-    <button id="pi" class="btn ghost" aria-haspopup="dialog" popovertarget="pi-pop" title="Open pi, the coding agent, in Terminal"><svg><use href="#i-term"/></svg><span>Open pi</span></button>
+    <button id="pi" class="btn ghost" aria-haspopup="dialog" popovertarget="pi-pop" title="Open the pi coding agent in Terminal"><svg><use href="#i-term"/></svg><span>Open pi</span></button>
     <button id="engine" class="engine" aria-haspopup="dialog" aria-expanded="false" popovertarget="panel"><i class="dot"></i><span id="engine-name"></span><small id="engine-state"></small><svg><use href="#i-down"/></svg></button>
   </header>
   <div id="panel" popover aria-label="Engine"></div>
@@ -33,37 +33,37 @@
       <div id="chips"></div>
       <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
       <div class="tools">
-        <button type="button" id="attach" class="btn icon" aria-label="Attach documents or pictures" title="Attach documents or pictures (you can also paste or drop them)" popovertarget="attach-pop"><svg><use href="#i-clip"/></svg></button>
-        <button type="button" id="web" class="btn toggle" aria-pressed="true" title="Let the model search the web and open pages"><svg><use href="#i-web"/></svg>Web</button>
-        <label class="pick" title="More thinking is slower and more careful. Changing it makes the model re-read the chat once."><svg><use href="#i-think"/></svg>Thinking<select id="effort" aria-label="Thinking"></select></label>
+        <button type="button" id="attach" class="btn icon" aria-label="Attach documents or pictures" title="Attach documents or pictures" popovertarget="attach-pop"><svg><use href="#i-clip"/></svg></button>
+        <button type="button" id="web" class="btn toggle" aria-pressed="true" title="Web search"><svg><use href="#i-web"/></svg>Web</button>
+        <label class="pick" title="Slower, more careful"><svg><use href="#i-think"/></svg>Thinking<select id="effort" aria-label="Thinking"></select></label>
         <span class="gap"></span>
         <button id="send" class="btn primary icon" aria-label="Send"><svg><use href="#i-up"/></svg></button>
       </div>
     </form>
-    <div id="ctx-pop" popover></div><div id="attach-pop" popover></div><div id="check-pop" popover aria-label="Choose a model for the second opinion"></div>
+    <div id="ctx-pop" popover></div><div id="attach-pop" popover></div><div id="files-pop" popover aria-label="Files in the folder"></div><div id="check-pop" popover aria-label="Choose a model"></div>
     <input id="file" type="file" multiple hidden>
   </footer>
   <div id="drop" hidden><p>Drop to attach</p></div>
 </main>
 <dialog id="prefs"><form method="dialog"><h2>Settings</h2>
-  <label>About you and how you like answers<textarea id="about" rows="5" placeholder="For example: I work in materials science. Use SI units. Keep answers short."></textarea><small>Added to every chat. Stays on this Mac.</small></label>
-  <label>Exa search key (optional)<input id="exa" type="password" autocomplete="off" placeholder=""><small>Search works without a key, with a small free limit; it then switches to Parallel. A free key from dashboard.exa.ai raises the limit. It is stored on this Mac.</small></label>
-  <div class="field"><b>Saved reading</b><div class="line"><span id="cache-use"></span><span class="gap"></span><label class="inline">Keep up to<select id="cache-gb"><option value="0">none</option><option value="5">5 GB</option><option value="12">12 GB</option><option value="25">25 GB</option><option value="50">50 GB</option></select></label><button type="button" class="btn small" id="cache-clear">Clear</button></div><small>What the models have already read, so that documents reopen at once. The oldest are removed first.</small></div>
+  <label>About you<textarea id="about" rows="5" placeholder="I work in materials science. Use SI units. Keep answers short."></textarea><small>Added to every chat.</small></label>
+  <label>Exa search key (optional)<input id="exa" type="password" autocomplete="off" placeholder=""><small>Raises the free search limit. Get one at dashboard.exa.ai.</small></label>
+  <div class="field"><b>Document cache</b><div class="line"><span id="cache-use"></span><span class="gap"></span><label class="inline">Keep up to<select id="cache-gb"><option value="0">none</option><option value="5">5 GB</option><option value="12">12 GB</option><option value="25">25 GB</option><option value="50">50 GB</option></select></label><button type="button" class="btn small" id="cache-clear">Clear</button></div><small>Lets documents reopen at once.</small></div>
   <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="save" id="save-prefs">Save</button></div></form></dialog>
 <dialog id="project"><form method="dialog"><h2 id="project-title"></h2>
-  <label>Name<input id="project-name" autocomplete="off" placeholder="For example: Paper on thin films"></label>
-  <label>Instructions<textarea id="project-text" rows="4" placeholder="Anything the model should know in every chat of this project."></textarea></label>
-  <div class="field"><b>Documents</b><div id="project-docs" class="picked"></div><small>Attached to each new chat in this project.</small></div>
-  <label>Folder<span class="with"><input id="project-folder" autocomplete="off" spellcheck="false" placeholder="None"><button type="button" class="btn" id="project-pick">Choose…</button></span><small>The model can search and read the files in it. It cannot change them.</small></label>
+  <label>Name<input id="project-name" autocomplete="off" placeholder="Paper on thin films"></label>
+  <label>Instructions<textarea id="project-text" rows="4"></textarea></label>
+  <div class="field"><b>Documents</b><div id="project-docs" class="picked"></div><small>Attached to every new chat.</small></div>
+  <label>Folder<span class="with"><input id="project-folder" autocomplete="off" spellcheck="false" placeholder="None"><button type="button" class="btn" id="project-pick">Choose…</button></span><small>Read-only.</small></label>
   <p class="fail" id="project-fail" hidden></p>
   <div class="row"><button class="btn ghost" value="delete" id="project-delete" type="button">Delete project</button><span class="gap"></span><button class="btn" value="cancel">Cancel</button><button class="btn primary" type="button" id="project-save">Save</button></div></form></dialog>
 <dialog id="queue"><form method="dialog"><h2>Queue</h2>
-  <p class="lead">Long work runs here one item at a time, each in its own chat. Your own messages always go first.</p>
+  <p class="lead">Runs one item at a time. Your messages go first.</p>
   <div id="queue-list"></div>
-  <details id="queue-new"><summary>Add work</summary>
-    <label>What to do<textarea id="queue-text" rows="4"></textarea></label>
+  <details id="queue-new"><summary>Add</summary>
+    <label>Task<textarea id="queue-text" rows="4"></textarea></label>
     <div class="field"><b>Documents</b><div id="queue-docs" class="picked"></div></div>
-    <div class="line"><label>Model<select id="queue-model"></select></label><label>Thinking<select id="queue-effort"></select></label><label class="tick"><input type="checkbox" id="queue-each" checked>One chat per document</label></div>
+    <div class="line"><label>Model<select id="queue-model"></select></label><label>Thinking<select id="queue-effort"></select></label><label class="tick"><input type="checkbox" id="queue-each" checked>Separate chat per document</label></div>
     <p class="fail" id="queue-fail" hidden></p>
     <div class="row"><button type="button" class="btn primary" id="queue-add">Add to queue</button></div></details>
   <div class="row"><button type="button" class="btn ghost" id="queue-clear">Clear finished</button><span class="gap"></span><button type="button" class="btn" id="queue-run"></button><button class="btn" value="cancel">Close</button></div></form></dialog>
@@ -80,6 +80,7 @@
   <symbol id="i-web" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c5 5 5 9 0 14M10 3c-5 5-5 9 0 14"/></symbol><symbol id="i-think" viewBox="0 0 20 20"><path d="M7.5 15h5M8.5 17.5h3M10 2.5a5 5 0 0 0-3 9c.6.5.8 1 .8 1.5h4.400c0-.5.2-1 .8-1.500a5 5 0 0 0-3-9Z"/></symbol>
   <symbol id="i-copy" viewBox="0 0 20 20"><rect x="7" y="7" width="9" height="9" rx="1.500"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></symbol><symbol id="i-redo" viewBox="0 0 20 20"><path d="M15.500 7.500A6 6 0 1 0 16 11M16 4v4h-4"/></symbol>
   <symbol id="i-edit" viewBox="0 0 20 20"><path d="m4 16 .8-3.500L13 4.300l2.700 2.700-8.200 8.200L4 16Z"/></symbol><symbol id="i-x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol><symbol id="i-pin" viewBox="0 0 20 20"><path d="M7 3h6l-1 6 3 3H5l3-3-1-6ZM10 12v5"/></symbol>
+  <symbol id="i-f-text" viewBox="0 0 20 20"><path d="M5 3h6l4 4v10H5zM11 3v4h4M7.500 10.500h5M7.500 13.500h5"/></symbol><symbol id="i-f-table" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.500"/><path d="M3 8h14M3 12h14M8 4v12"/></symbol><symbol id="i-f-data" viewBox="0 0 20 20"><path d="M3 4v13h14M6 17v-5h3v5M9 12V7h3v10M12 10h3v7"/></symbol><symbol id="i-f-image" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.500"/><circle cx="7.500" cy="8" r="1.300"/><path d="m4 15 4-4 3 3 2.500-2.500L17 15"/></symbol>
   <symbol id="i-doc" viewBox="0 0 20 20"><path d="M5 3h6l4 4v10H5zM11 3v4h4"/></symbol><symbol id="i-calc" viewBox="0 0 20 20"><path d="m6 6-4 4 4 4M14 6l4 4-4 4M11.500 4l-3 12"/></symbol><symbol id="i-save" viewBox="0 0 20 20"><path d="M10 3v9M6 9l4 4 4-4M4 16h12"/></symbol>
 </svg>
 <script src="/vendor/marked.js"></script><script src="/vendor/purify.min.js"></script><script src="/vendor/katex.min.js"></script><script src="/vendor/mhchem.min.js"></script><script src="/vendor/highlight.min.js"></script><script src="/vendor/hl-latex.js"></script><script src="/vendor/hl-fortran.js"></script><script src="/vendor/hl-julia.js"></script><script src="/vendor/hl-matlab.js"></script>
