@@ -151,6 +151,10 @@ Seven drafted tokens was best. Fifteen was no better than none, because most gue
 
 **Context size**: the app starts at 32K, which leaves more memory for other programs. 64K works for both and is what coding agents need.
 
+## Without the tuning
+
+Advanced mode (experimental) switches the prompt, the tools and the notes off for one chat or project. To the first message of a small-talk chat Qwen4 then read 34 tokens instead of 1,424, and began after 0.4 s instead of 6.8 s (nothing saved to disk yet in either case). A new system prompt in the middle of a chat had little effect in the one try: asked for rhymes only, Qwen4 went on in the style of its earlier answers. Start a new chat to test a prompt.
+
 ## Known limits
 
 - Qwen4 can still add a wrong side remark, mostly in LaTeX how-tos.

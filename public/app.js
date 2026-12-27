@@ -122,7 +122,7 @@ const above = (p, at) => { const r = at.getBoundingClientRect(); p.style.left = 
 // One fixed colour per kind (--k1 to --k5 in style.css). The amounts come from the engine's own token counts.
 const KINDS = [['system', 'System', 'System prompt and tool list'], ['docs', 'Documents', 'Documents'], ['user', 'You', 'Your messages'], ['model', 'Model', 'Model replies'], ['tools', 'Tools', 'Tool calls and results']];
 function parts() {
-  const cap = S.engine.status === 'ready' ? S.engine.ctx : S.prefs.ctx || 32768, split = live?.stats?.split || chat?.split || { system: S.sys || 1500 };
+  const cap = S.engine.status === 'ready' ? S.engine.ctx : S.prefs.ctx || 32768, split = live?.stats?.split || chat?.split || { system: customNow() ? customSize(customNow()) : S.sys || 1500 };
   return { cap, split, used: KINDS.reduce((n, [k]) => n + (split[k] || 0), 0) };
 }
 $('#ctx-bar').innerHTML = KINDS.map(([k]) => `<i class="k-${k}"></i>`).join(''); $('#ctx-key').innerHTML = KINDS.map(([k, short]) => `<span class="k-${k}"><i></i>${short}</span>`).join('');
@@ -162,7 +162,7 @@ function drawChats() {
 const markBusy = () => document.querySelectorAll('.chat').forEach(r => r.classList.toggle('busy', S.running.includes(r.dataset.id)));
 async function refresh() { const q = $('#find').value; const l = await api('/chats?q=' + encodeURIComponent(q)); if (q === $('#find').value) { S.chats = l; drawChats(); } }
 async function rename(c) { const t = await ask('Rename chat', '', 'Rename', c.title); if (t) { await api('/chats/' + c.id, { title: t }, 'PATCH'); if (chat?.id === c.id) { chat.title = t; $('#title').textContent = t; } refresh(); } }
-async function move(c) { const to = await ask('Move this chat', `“${c.title}”`, 'Move', null, [['', 'No project'], ...S.projects.map(p => [p.id, p.name])], c.project || ''); if (to != null) { await api('/chats/' + c.id, { project: to || null }, 'PATCH'); if (chat?.id === c.id) chat.project = to || null; refresh(); } }
+async function move(c) { const to = await ask('Move this chat', `“${c.title}”`, 'Move', null, [['', 'No project'], ...S.projects.map(p => [p.id, p.name])], c.project || ''); if (to != null) { await api('/chats/' + c.id, { project: to || null }, 'PATCH'); if (chat?.id === c.id) { chat.project = to || null; drawTune(); } refresh(); } }
 async function del(c) { if (await ask('Delete this chat?', `“${c.title}” will be removed for good.`, 'Delete')) { await api('/chats/' + c.id, null, 'DELETE'); if (chat?.id === c.id) location.hash = ''; refresh(); } }
 let ft; $('#find').oninput = () => { clearTimeout(ft); ft = setTimeout(refresh, 150); };
 
@@ -259,7 +259,7 @@ const STARTS = [['doc', 'Summarise a paper', () => $('#file').click()], ['find',
 const STARTS_FOLDER = [['folder', 'Describe the folder', 'Look through this folder. Tell me briefly what it holds and what could be worked out from it.'], ['calc', 'Plot the data', 'Read the notes, then make an overview figure of the data.'], ['check', 'Check the data', 'Check the data files for missing values, odd points and anything that does not agree with the notes.'], ['doc', 'Compare with a paper', 'Compare the data with what the paper in this folder says about ']];
 function hello(log) {
   const pr = project(), h = el('div', 'hello', `<h2>${pr ? esc(pr.name) : 'What are you working on?'}</h2>${pr ? '' : '<p>Runs on this Mac. Only web searches leave it.</p>'}`), l = el('div', 'starts');
-  for (const [ic, label, f] of folder ? STARTS_FOLDER : STARTS) { const b = el('button', '', `${icon(ic)}<span>${label}</span>`); b.onclick = typeof f === 'string' ? () => { $('#text').value = f; grow(); $('#text').focus(); } : f; l.append(b); } h.append(l); log.append(h);
+  if (!customNow()) for (const [ic, label, f] of folder ? STARTS_FOLDER : STARTS) { const b = el('button', '', `${icon(ic)}<span>${label}</span>`); b.onclick = typeof f === 'string' ? () => { $('#text').value = f; grow(); $('#text').focus(); } : f; l.append(b); } h.append(l); log.append(h);
 }
 
 /* ---------- live reply ---------- */
@@ -321,9 +321,9 @@ async function send(o = {}) {
   if (busy()) return; const text = o.text ?? box.value, docs = attached.filter(d => d.id); if (!o.redo && !text.trim() && !docs.length) return; if (attached.some(d => d.loading)) return notice('Still reading a document.');
   live = { stats: {} }; drawSend(); notice();
   try {
-    const c = await api('/send', { chat: chat?.id, model: S.engine.status === 'ready' ? S.engine.model : model(), ...(!chat && { project: proj }), ...((!chat || folder !== (chat.folder || null)) && { folder }), effort: $('#effort').value, web, ...(o.redo ? { redo: o.redo, web: o.web ?? web } : { text, attached: docs.map(({ id, mode }) => ({ id, mode })), ...(editing && { edit: editing }) }) });
+    const c = await api('/send', { chat: chat?.id, model: S.engine.status === 'ready' ? S.engine.model : model(), ...(!chat && { project: proj, custom }), ...((!chat || folder !== (chat.folder || null)) && { folder }), effort: $('#effort').value, web, ...(o.redo ? { redo: o.redo, web: o.web ?? web } : { text, attached: docs.map(({ id, mode }) => ({ id, mode })), ...(editing && { edit: editing }) }) });
     if (!o.redo && !o.text) { box.value = ''; attached = []; editing = null; drawChips(); grow(); }
-    chat = c; folder = c.folder || null; history.replaceState(null, '', '#' + c.id); drawLog(); follow(c.id); refresh();
+    chat = c; custom = null; folder = c.folder || null; drawTune(); history.replaceState(null, '', '#' + c.id); drawLog(); follow(c.id); refresh();
   } catch (e) { live = null; notice(e.message); drawSend(); }
 }
 Rich.onFix = t => send({ text: `The live snippet did not work. Error: ${t}. Please correct it and send the whole snippet again.` });
@@ -335,7 +335,7 @@ box.onpaste = e => { let f = [...e.clipboardData.files]; if (!f.length || (e.cli
 // In a chat with a folder, Web starts off and is not remembered: a search could carry something from the files out of this Mac.
 $('#web').onclick = () => { web = !web; if (!folder) store.set('web', web); drawWeb(); }; const homeWeb = () => { web = folder ? false : store.get('web', true); drawWeb(); }; const drawWeb = () => $('#web').setAttribute('aria-pressed', web);
 $('#effort').onchange = e => { store.set('effort-' + e.target.dataset.for, e.target.value); ahead(); };
-let at; function ahead() { clearTimeout(at); at = setTimeout(() => { if (!busy() && S.engine.status === 'ready' && !editing) api('/ahead', { chatId: chat?.id, folder, effort: $('#effort').value, attached: attached.filter(d => d.id).map(({ id, mode }) => ({ id, mode })) }).catch(() => {}); }, 250); }
+let at; function ahead() { clearTimeout(at); at = setTimeout(() => { if (!busy() && S.engine.status === 'ready' && !editing) api('/ahead', { chatId: chat?.id, folder, custom: customNow(), effort: $('#effort').value, attached: attached.filter(d => d.id).map(({ id, mode }) => ({ id, mode })) }).catch(() => {}); }, 250); }
 /* documents */
 function drawChips() {
   const c = $('#chips'); c.innerHTML = '';
@@ -371,6 +371,31 @@ $('#attach-pop').addEventListener('toggle', async e => { if (e.newState !== 'ope
   for (const d of l) { const r = el('div', 'row-doc'), k = el('button', 'pickdoc', `${icon('doc')}<span>${esc(d.name)}</span><small>${d.image ? 'picture' : `${d.npages} ${d.unit}${d.npages > 1 ? 's' : ''}`}</small>`); k.type = 'button'; k.onclick = () => { if (!attached.some(x => x.id === d.id)) attached.push({ ...d }); drawChips(); drawSend(); p.hidePopover(); box.focus(); ahead(); }; const x = act('x', 'Forget ' + d.name, async () => { p.hidePopover(); if (await ask('Remove this document from the app?', `The app deletes its copy of “${d.name}”. Your original file is not touched.`, 'Remove')) await api('/docs/' + d.id, null, 'DELETE'); }); x.type = 'button'; r.append(k, x); p.append(r); } });
 let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (depth && !--depth) $('#drop').hidden = true; }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').hidden = true; if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); });
 
+/* ---------- advanced mode ---------- */
+// custom: what was chosen for a chat that has not begun yet. Null follows the project; { on: false } is the standard whatever the project says.
+let custom = null; const ofProject = () => { const c = (chat ? S.projects?.find(p => p.id === chat.project) : project())?.custom; return c?.on ? c : null; };
+const customNow = () => { const c = (chat ? chat.custom : custom) || ofProject(); return c?.on ? c : null; }, WEBTOOLS = ['web_search', 'search_papers', 'open_page'];
+const customText = c => (!c?.on ? 'Standard' : ['Custom', c.system ? `${num(Math.ceil(c.system.length / 3.6))}-token prompt` : 'no system prompt', c.tools.length ? `${c.tools.length} tool${c.tools.length > 1 ? 's' : ''}` : 'no tools', ...Object.entries(c.sampling).map(([k, v]) => `${LABEL[k].toLowerCase()} ${v}`)].join(', '));
+const LABEL = { temperature: 'Temperature', top_p: 'Top p', top_k: 'Top k', min_p: 'Min p', repeat_penalty: 'Repeat penalty', presence_penalty: 'Presence penalty', seed: 'Seed', thinking: 'Thinking limit', max_tokens: 'Answer limit' };
+function drawTune() { const c = customNow(), b = $('#tune'); b.setAttribute('aria-pressed', !!c); b.title = c ? customText(c) : 'Advanced: system prompt, tools, sampling'; $('#web').hidden = !!c && !c.tools.some(t => WEBTOOLS.includes(t)); if (!chat && c) sizeOf(c); }
+// Resolves to the new settings, or to undefined when nothing was changed.
+async function editCustom(own, above, forProject) {
+  const d = await api('/custom?model=' + model()), on = $('#custom-on'), tools = $('#custom-tools'), nums = $('#custom-sampling'), form = $('#custom-form'); fail('#custom-fail');
+  on.innerHTML = [['', above ? 'From the project' : 'Standard'], ...(above ? [['off', 'Standard']] : []), ['on', 'Custom']].map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); on.value = own?.on ? 'on' : own && above ? 'off' : '';
+  const box = tools.getElementsByTagName('input');
+  const fill = c => { $('#custom-system').value = c.system; $('#custom-notes').checked = c.notes; tools.innerHTML = ''; for (const t of d.tools) { const l = el('label', 'tick', `<input type="checkbox" value="${esc(t.name)}"><span title="${esc(t.about)}">${esc(t.name.replaceAll('_', ' '))}</span><small>${t.name === 'look_at_files' ? 'with a folder, ' : ''}about ${num(t.tokens)} tokens</small>`); l.firstChild.checked = c.tools.includes(t.name); tools.append(l); }
+    nums.innerHTML = ''; for (const [k, [lo, hi, whole]] of Object.entries(d.range)) { const l = el('label', '', LABEL[k]), i = el('input'); Object.assign(i, { type: 'number', name: k, min: lo, max: hi, step: whole ? 1 : 'any', placeholder: d.sampling[k] ?? (k === 'seed' ? 'random' : k === 'thinking' ? 'by level' : ''), value: c.sampling[k] ?? '' }); l.append(i); nums.append(l); } };
+  const draw = () => { form.hidden = on.value !== 'on'; $('#custom-says').textContent = on.value === 'on' ? (chat && !forProject ? 'A new prompt or other tools make the model read this chat again.' : '') : on.value === '' && above ? customText(above) : 'The app’s own prompt, tools and sampling.'; };
+  fill((own?.on && own) || above || store.get('custom', null) || { system: '', tools: [], notes: false, sampling: {} }); on.onchange = draw; draw();
+  $('#custom-fill').onclick = () => { $('#custom-system').value = d.system; }; $('#custom-clear').onclick = () => { $('#custom-system').value = ''; }; $('#custom-all').onclick = () => { for (const i of box) i.checked = true; }; $('#custom-none').onclick = () => { for (const i of box) i.checked = false; };
+  return new Promise(done => { let out; $('#custom-save').onclick = () => {
+    if (on.value === 'on') { if ([...nums.querySelectorAll('input')].some(i => !i.reportValidity())) return; out = { on: true, system: $('#custom-system').value.trim(), notes: $('#custom-notes').checked, tools: [...box].filter(i => i.checked).map(i => i.value), sampling: Object.fromEntries([...nums.querySelectorAll('input')].filter(i => i.value !== '').map(i => [i.name, +i.value])) }; store.set('custom', out); }
+    else out = on.value === 'off' ? { on: false } : null; $('#custom').close(); }; $('#custom').addEventListener('close', () => done(out), { once: true }); $('#custom').showModal(); });
+}
+$('#custom').onkeydown = e => { if (e.key === 'Enter' && e.target.type === 'number') { e.preventDefault(); $('#custom-save').click(); } };
+$('#tune').onclick = async () => { try { const v = await editCustom(chat ? chat.custom : custom, ofProject()); if (v === undefined) return; if (chat) { await api('/chats/' + chat.id, { custom: v }, 'PATCH'); chat.custom = v; } else { custom = v; drawLog(); } drawTune(); drawContext(); ahead(); } catch (e) { notice(e.message); } };
+// The length of a custom start, for the context bar of a chat that has not begun.
+let costs = null; const sizeOf = async c => { costs ||= Object.fromEntries((await api('/custom')).tools.map(t => [t.name, t.tokens])); if (customNow() === c && !chat) drawContext(); }, customSize = c => Math.ceil(c.system.length / 3.6) + c.tools.reduce((n, t) => n + (t === 'look_at_files' && !folder ? 0 : costs?.[t] || 0), 0);
 /* ---------- projects and queue ---------- */
 // A list of documents to tick, with a button to add files.
 function docPicker(at, chosen) {
@@ -381,9 +406,9 @@ function docPicker(at, chosen) {
 }
 const fail = (id, t) => { const f = $(id); f.hidden = !t; f.textContent = t || ''; };
 function editProject(p) {
-  $('#project-title').textContent = p ? 'Edit project' : 'New project'; $('#project-name').value = p?.name || ''; $('#project-text').value = p?.instructions || ''; $('#project-folder').value = p?.folder || ''; $('#project-delete').hidden = !p; fail('#project-fail'); docPicker($('#project-docs'), p?.docs || []);
+  $('#project-title').textContent = p ? 'Edit project' : 'New project'; $('#project-name').value = p?.name || ''; $('#project-text').value = p?.instructions || ''; $('#project-folder').value = p?.folder || ''; $('#project-delete').hidden = !p; fail('#project-fail'); let own = p?.custom || null; const say = () => ($('#project-custom').textContent = customText(own)); say(); $('#project-tune').onclick = async () => { const v = await editCustom(own, null, true); if (v !== undefined) { own = v; say(); } }; docPicker($('#project-docs'), p?.docs || []);
   $('#project-pick').onclick = async () => { const r = await api('/pick-folder', {}).catch(() => ({})); if (r.folder) $('#project-folder').value = r.folder; };
-  $('#project-save').onclick = async () => { try { const n = await api('/projects', { id: p?.id, name: $('#project-name').value, instructions: $('#project-text').value, folder: $('#project-folder').value.trim() || null, docs: [...$('#project-docs').ids] }); S.projects = await api('/projects'); $('#project').close(); proj = n.id; store.set('project', proj); drawProjects(); drawChats(); if (!chat) openChat(); else if (!p) fresh(); } catch (e) { fail('#project-fail', e.message); } };
+  $('#project-save').onclick = async () => { try { const n = await api('/projects', { id: p?.id, name: $('#project-name').value, instructions: $('#project-text').value, folder: $('#project-folder').value.trim() || null, docs: [...$('#project-docs').ids], custom: own }); S.projects = await api('/projects'); $('#project').close(); proj = n.id; store.set('project', proj); drawProjects(); drawChats(); drawTune(); if (!chat) openChat(); else if (!p) fresh(); } catch (e) { fail('#project-fail', e.message); } };
   $('#project-delete').onclick = async () => { if (!(await ask('Delete this project?', `The chats of “${p.name}” are kept. Files are not touched.`, 'Delete'))) return; await api('/projects/delete', { id: p.id }); S.projects = await api('/projects'); $('#project').close(); drawProjects(); refresh(); };
   $('#project').showModal();
 }
@@ -409,12 +434,12 @@ const cacheText = () => { $('#cache-use').textContent = `${(S.prefs.cacheUsed / 
 $('#prefs').addEventListener('close', async () => { if ($('#prefs').returnValue !== 'save') return; const k = $('#exa').value; Object.assign(S.prefs, await api('/prefs', { about: $('#about').value, cacheGB: +$('#cache-gb').value, ...(k && { exaKey: k }) })); $('#prefs').returnValue = ''; ahead(); });
 $('#panel').addEventListener('toggle', e => { $('#engine').setAttribute('aria-expanded', e.newState === 'open'); if (e.newState === 'open') { panelKey = ''; drawPanel(); } });
 async function openChat(id) {
-  document.body.classList.remove('drawer'); stream?.close(); stream = null; live = null; drawNotes(); notice(); editing = null; chat = null; folder = null; folderInfo = null; attached = attached.filter(d => !d.fromProject);
+  document.body.classList.remove('drawer'); stream?.close(); stream = null; live = null; drawNotes(); notice(); editing = null; chat = null; custom = null; folder = null; folderInfo = null; attached = attached.filter(d => !d.fromProject);
   if (id) try { chat = await api('/chats/' + id); } catch { history.replaceState(null, '', location.pathname); }
-  if ((location.hash.slice(1) || null) !== (chat?.id || null)) return; folder = chat ? chat.folder || null : project()?.folder || null; folderInfo = chat ? chat.folderInfo : project()?.folderInfo || null; if (!chat && project() && !attached.length) attached = project().docs.map(d => ({ ...d, fromProject: true })); homeWeb(); drawChips(); drawLog(); drawSend(); drawContext(); drawChats(); if (chat?.running) follow(id); toEnd(); box.focus(); ahead();
+  if ((location.hash.slice(1) || null) !== (chat?.id || null)) return; folder = chat ? chat.folder || null : project()?.folder || null; folderInfo = chat ? chat.folderInfo : project()?.folderInfo || null; if (!chat && project() && !attached.length) attached = project().docs.map(d => ({ ...d, fromProject: true })); homeWeb(); drawTune(); drawChips(); drawLog(); drawSend(); drawContext(); drawChats(); if (chat?.running) follow(id); toEnd(); box.focus(); ahead();
 }
 addEventListener('hashchange', () => openChat(location.hash.slice(1)));
 const fresh = () => { if (location.hash) location.hash = ''; else openChat(); }; $('#new').onclick = fresh;
 $('#menu').onclick = () => { if (matchMedia('(max-width:760px)').matches) document.body.classList.toggle('drawer'); else { document.body.classList.toggle('closed'); store.set('closed', document.body.classList.contains('closed')); } }; $('#shade').onclick = () => document.body.classList.remove('drawer');
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); fresh(); } else if (e.key === 'Escape' && live?.id && !document.querySelector('dialog[open],:popover-open')) stopReply(); });
-(async () => { document.body.classList.toggle('closed', store.get('closed', false)); Object.assign(S, await api('/boot')); for (const [n, t] of Object.entries(S.tools || {})) { NAMES[n] = ['gear', t.done]; DOING[n] = t.doing; } if (S.version !== 4) { $('#log').append(el('p', 'warn', 'The app was updated. Close its Terminal window and open start-chat.command again.')); return; } drawWeb(); drawEngine(); drawProjects(); drawChats(); queueCount(); await openChat(location.hash.slice(1)); poll(); })();
+(async () => { document.body.classList.toggle('closed', store.get('closed', false)); Object.assign(S, await api('/boot')); for (const [n, t] of Object.entries(S.tools || {})) { NAMES[n] = ['gear', t.done]; DOING[n] = t.doing; } if (S.version !== 5) { $('#log').append(el('p', 'warn', 'The app was updated. Close its Terminal window and open start-chat.command again.')); return; } drawWeb(); drawEngine(); drawProjects(); drawChats(); queueCount(); await openChat(location.hash.slice(1)); poll(); })();

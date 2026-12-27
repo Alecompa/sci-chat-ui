@@ -37,6 +37,7 @@
         <button type="button" id="attach" class="btn icon" aria-label="Attach documents or pictures" title="Attach documents or pictures" popovertarget="attach-pop"><svg><use href="#i-clip"/></svg></button>
         <button type="button" id="web" class="btn toggle" aria-pressed="true" title="Web search"><svg><use href="#i-web"/></svg>Web</button>
         <label class="pick" title="Slower, more careful"><svg><use href="#i-think"/></svg>Thinking<select id="effort" aria-label="Thinking"></select></label>
+        <button type="button" id="tune" class="btn toggle" aria-pressed="false" title="Advanced: system prompt, tools, sampling"><svg><use href="#i-gear"/></svg><span>Custom</span></button>
         <span class="gap"></span>
         <button type="button" id="halt" class="btn icon" aria-label="Stop" title="Stop (Esc)" hidden><svg><use href="#i-stop"/></svg></button>
         <button id="send" class="btn primary icon" aria-label="Send"><svg><use href="#i-up"/></svg></button>
@@ -57,8 +58,20 @@
   <label>Instructions<textarea id="project-text" rows="4"></textarea></label>
   <div class="field"><b>Documents</b><div id="project-docs" class="picked"></div><small>Attached to every new chat.</small></div>
   <label>Folder<span class="with"><input id="project-folder" autocomplete="off" spellcheck="false" placeholder="None"><button type="button" class="btn" id="project-pick">Choose…</button></span><small>Read-only.</small></label>
+  <div class="field"><b>Advanced</b><div class="line"><span id="project-custom"></span><span class="gap"></span><button type="button" class="btn small" id="project-tune">Change…</button></div></div>
   <p class="fail" id="project-fail" hidden></p>
   <div class="row"><button class="btn ghost" value="delete" id="project-delete" type="button">Delete project</button><span class="gap"></span><button class="btn" value="cancel">Cancel</button><button class="btn primary" type="button" id="project-save">Save</button></div></form></dialog>
+<dialog id="custom"><form method="dialog"><h2>Advanced <small class="tag">Experimental</small></h2>
+  <label>Settings<select id="custom-on"></select><small id="custom-says"></small></label>
+  <div id="custom-form">
+    <label for="custom-system">System prompt</label><textarea id="custom-system" rows="8" spellcheck="false" placeholder="None"></textarea>
+    <div class="line"><button type="button" class="btn small" id="custom-fill">Insert the standard prompt</button><button type="button" class="btn small ghost" id="custom-clear">Clear</button></div>
+    <label class="tick"><input type="checkbox" id="custom-notes"><span>App notes in messages: date, rules for plots, rewriting and folders</span></label>
+    <div class="field"><div class="line"><b>Tools</b><span class="gap"></span><button type="button" class="btn small ghost" id="custom-all">All</button><button type="button" class="btn small ghost" id="custom-none">None</button></div><div id="custom-tools" class="picked"></div></div>
+    <div class="field"><b>Sampling</b><div id="custom-sampling"></div><small>An empty field keeps the value shown in grey.</small></div>
+  </div>
+  <p class="fail" id="custom-fail" hidden></p>
+  <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" type="button" id="custom-save">Apply</button></div></form></dialog>
 <dialog id="queue"><form method="dialog"><h2>Queue</h2>
   <p class="lead">Runs one item at a time. Your messages go first.</p>
   <div id="queue-list"></div>

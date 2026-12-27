@@ -83,6 +83,10 @@ With the switch on, Qwen4 can also check a difficult figure of its own before yo
 
 A coloured bar shows how much of the model's memory is taken by the system prompt, documents, your messages, replies and tools. There are also projects with their own instructions and files, a queue for long jobs, and a searchable list of chats.
 
+## Advanced mode (experimental)
+
+The sliders button next to **Thinking** gives one chat its own system prompt (or none), its own choice of tools, and its own sampling values: temperature, top p, top k, min p, penalties, seed, and limits for thinking and answers. With everything off, the model gets only your words, which is useful to see how it behaves without the research setup. The same settings can be given to a project, for all its chats; a chat can still differ. All other chats stay as they are. The checks below an answer and **Check with…** work as usual.
+
 ## Two models, tuned
 
 The setup is tuned for a Mac with an Apple chip and 24 GB of memory: **Qwen4 35B** (fast, for everyday questions) and **Muse Glimmer 30B** (slower and more careful, for proofreading and checking). Models, prompts, tools and the engine are plain files:
@@ -156,6 +160,7 @@ Chats, documents and settings are in `data/`, which Git ignores. Copy that folde
 | `lib/tools.mjs`, `net.mjs`, `zotero.mjs`, `bibtex.mjs` | Web and paper search, page reading, document search |
 | `lib/python.mjs`, `lib/py/run.py`, `look.py` | Calculations in a macOS sandbox, with units and charts; a first look into data files |
 | `lib/docs.mjs`, `xlsx.mjs`, `ocr.js`, `folders.mjs` | Text from files, scans and folders |
+| `lib/custom.mjs` | Advanced mode: own prompt, tools and sampling for a chat or project |
 | `lib/check.mjs` | Compares numbers and links, without a model |
 | `lib/jobs.mjs`, `pi.mjs`, `store.mjs` | The queue, the Open pi button, the database |
 | `public/` | The page. `rich.js` draws Markdown, maths and charts; `phys.js` holds units and constants |

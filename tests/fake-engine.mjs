@@ -1,9 +1,10 @@
 // Stands in for llama-server so that the app's own logic can be tested in seconds, without loading a model. Used by tests/app.mjs.
 import http from 'node:http'; import { writeFileSync, existsSync } from 'node:fs';
 const a = process.argv, opt = k => (a.includes(k) ? a[a.indexOf(k) + 1] : ''), model = process.env.FAKE_MODEL, dir = opt('--slot-save-path'), born = Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
-export const answer = (msgs, tools) => {
+export const answer = (msgs, tools, body = {}) => {
   const raw = msgs.findLast(m => m.role === 'user').content, u = Array.isArray(raw) ? `{${raw.filter(p => p.type === 'image_url' && /^data:image\/(jpeg|png);base64,/.test(p.image_url.url)).length} seen} ` + raw.at(-1).text : raw, sys = msgs[0].content, last = msgs.at(-1);
   if (sys.startsWith('You check another')) return { text: '**Small problems**\n- The unit should be MeV.' };
+  if (/^BODY/.test(u)) return { text: JSON.stringify({ first: msgs[0].role === 'system' ? msgs[0].content.slice(0, 30) : '', user: u, tools: (tools || []).map(t => t.function.name), t: body.temperature, k: body.top_k, think: body.thinking_budget_tokens, max: body.max_tokens }) };
   if (/^LOOP/.test(u)) return { tool: ['look_at_files', { file: 'readme.txt' }] };
   if (/^STEPS/.test(u)) { const n = msgs.slice(msgs.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool').length, code = ["a = load('run_01.csv')['counts'].sum()\nplt.plot([1, 2]); print('first')", "bg = 1.2; eff, n = 0.04, 3; print('sum', a, n)", "import sys; sys.exit('no')", 'while True: a += 1', 'print(a)'][n]; if (code && !(n > 2 && !/SLOW/.test(u))) return { tool: ['run_python', { code }] }; }
   if (/^DRAFT/.test(u)) {
@@ -48,7 +49,7 @@ http.createServer(async (q, r) => {
     for (const w of ['Plain ', 'answer from ', j.model, extra.length ? ' with ' + extra : '']) { ev({ choices: [{ delta: { content: w } }] }); await sleep(30); }
     ev({ choices: [], usage: { prompt_tokens: 700, completion_tokens: 4, total_tokens: 704 } }); return r.end('data: [DONE]\n\n');
   }
-  const x = answer(j.messages, j.tools), t = (n, ms) => ({ predicted_n: n, predicted_ms: ms, prompt_n: 10, prompt_ms: 20, cache_n: Math.ceil(JSON.stringify([j.messages, j.tools]).length / 4) }); let gone = false; r.on('close', () => (gone = true));
+  const x = answer(j.messages, j.tools, j), t = (n, ms) => ({ predicted_n: n, predicted_ms: ms, prompt_n: 10, prompt_ms: 20, cache_n: Math.ceil(JSON.stringify([j.messages, j.tools]).length / 4) }); let gone = false; r.on('close', () => (gone = true));
   if (j.max_tokens === 1) { ev({ choices: [{ delta: { content: 'x' } }] }); return r.end(); }
   if (x.tool) ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c' + Date.now(), function: { name: x.tool[0], arguments: JSON.stringify(x.tool[1]) } }] }, finish_reason: 'tool_calls' }], timings: t(20, 200) });
   else { const w = [...(x.think || '').split(/(?<= )/).filter(Boolean).map(s => ({ reasoning_content: s })), ...x.text.split(/(?<= )/).map(s => ({ content: s }))]; for (let i = 0; i < w.length && !gone; i++) { ev({ choices: [{ delta: w[i] }], timings: t(i + 1, (i + 1) * 30) }); await sleep(x.slow || 5); } ev({ choices: [{ delta: {}, finish_reason: 'stop' }], timings: t(w.length, w.length * 30) }); }

@@ -15,7 +15,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)); let bad = 0; const ok =
 const api = async (p, b, method) => { const r = await fetch(U + p, { method: method || (b ? 'POST' : 'GET'), headers: H, body: b && JSON.stringify(b) }), j = await r.json(); if (!r.ok) throw Object.assign(Error(j.error), { status: r.status }); return j; };
 const until = async (f, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() - t > ms) return null; await sleep(60); } }, done = id => until(async () => { const c = await api('/chats/' + id); return c.running ? null : c; }), up = async (n, t) => (await (await fetch(`${U}/upload?name=${encodeURIComponent(encodeURIComponent(n))}`, { method: 'POST', headers: { 'X-Chat': '1' }, body: t })).json()), ask = async (text, o = {}) => done((await api('/send', { text, model: Q, web: false, ...o })).id), dbq = f => f;
 try {
-  await until(() => api('/status')); const boot = await api('/boot'); ok('starts', boot.version === 4 && Array.isArray(boot.projects));
+  await until(() => api('/status')); const boot = await api('/boot'); ok('starts', boot.version === 5 && Array.isArray(boot.projects));
   let c = await ask('Hello there'); ok('plain reply', c.messages.at(-1).content.includes('Hello there') && /Today is/.test(c.messages.at(-1).content), c.messages.at(-1).content);
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0); ok('context shares add up', c.split.system > 200 && c.split.user > 0 && c.split.model > 0 && Math.abs(sum(c.split) - c.used) <= 3, JSON.stringify([c.split, c.used]));
   const kv = () => { try { return readdirSync(dir + '/data/cache').filter(f => f.endsWith('.kv')).length; } catch { return 0; } }; ok('reading of the instructions saved', kv() === 1, kv());
@@ -66,6 +66,15 @@ try {
   c = await ask('SPYVAR', { chat: c.id }); ok('and end with the answer', /NameError.*load the data again/.test(tool(c, 3)), tool(c, 3));
   c = await ask('LOOP', { folder: LAB }); const loops = c.messages.filter(m => m.role === 'tool').map(m => m.content); ok('repeats refused, steps limited', loops.length === 14 && /already did exactly this/.test(loops[1]) && !/steps? left/.test(loops[7]) && /3 steps left/.test(loops[8]) && /1 step left/.test(loops[10]) && /Tool limit/.test(loops[12]) && !(await api('/chats/' + c.id)).running, loops.length + loops[1]);
   c = await ask('TOOLS'); const without = c.messages.at(-1).content; c = await ask('TOOLS', { folder: LAB }); ok('look tool only in chats with a folder', !/look_at_files/.test(without) && /look_at_files$/.test(c.messages.at(-1).content.trim()), without);
+  // advanced mode: standard, own settings of a chat, of a project, and back to standard inside such a project
+  { const body = c => JSON.parse(c.messages.at(-1).content), bare = { on: true, system: '', tools: [], notes: false, sampling: {} };
+    let a = body(await ask('BODY')); ok('standard request unchanged', a.first && a.tools.length > 5 && /Today is/.test(a.user) && a.t === 0.6 && a.k === undefined && a.max === 12000, JSON.stringify(a));
+    a = body(await ask('BODY', { custom: bare })); ok('plain chat: no prompt, tools or notes', a.first === '' && a.user === 'BODY' && !a.tools.length && a.t === 0.6, JSON.stringify(a));
+    const pr = await api('/projects', { name: 'Play', custom: { ...bare, system: 'You are a pirate.', tools: ['run_python', 'nonsense'], sampling: { temperature: 1.2, top_k: 5, thinking: 99, max_tokens: 500 } } }); let q = await ask('BODY', { project: pr.id }); a = body(q);
+    ok('project settings used', a.first === 'You are a pirate.' && a.tools.join() === 'run_python' && a.t === 1.2 && a.k === 5 && a.think === 99 && a.max === 500, JSON.stringify(a));
+    await api('/chats/' + q.id, { custom: { on: false } }, 'PATCH'); a = body(await ask('BODY', { chat: q.id })); ok('chat back to standard inside the project', a.tools.length > 5 && a.t === 0.6 && a.k === undefined, JSON.stringify(a));
+    await api('/chats/' + q.id, { custom: null }, 'PATCH'); a = body(await ask('BODY', { chat: q.id })); ok('chat follows its project again', a.t === 1.2 && a.first === 'You are a pirate.', JSON.stringify(a));
+    ok('values out of range refused', await api('/projects', { name: 'x', custom: { ...bare, sampling: { temperature: 9 } } }).then(() => false, e => e.status === 400)); await api('/projects/delete', { id: pr.id }); }
   // project
   const p = await api('/projects', { name: 'Test run', instructions: 'Always answer in SI units.', folder: F, docs: [d.id] }); c = await ask('PIC Hi', { project: p.id }); ok('project instructions, folder and chat', c.project === p.id && /SI units/.test(c.messages.at(-1).content) && c.folder, c.messages.at(-1).content);
   c = await ask('Again', { chat: c.id, folder: c.folder }); ok('notes sent only once', !/SI units|Today is|has a folder/.test(c.messages.at(-1).content), c.messages.at(-1).content);

@@ -1,11 +1,11 @@
 // Local chat server: http://127.0.0.1:8090. No dependencies beyond Node itself.
 import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, normalize } from 'node:path';
-import { chats, messages, docs, settings, projects } from './lib/store.mjs';
+import { chats, messages, docs, settings, projects } from './lib/store.mjs'; import { clean, defaults } from './lib/custom.mjs';
 import * as engine from './lib/engine.mjs'; import * as chat from './lib/chat.mjs'; import { ingest, dropFiles, imageFile, catchUp } from './lib/docs.mjs'; import * as pi from './lib/pi.mjs';
 import * as jobs from './lib/jobs.mjs'; import * as folders from './lib/folders.mjs'; import * as cache from './lib/cache.mjs'; import { bibtex } from './lib/bibtex.mjs'; import { labels } from './lib/tools.mjs';
 import { execFile } from 'node:child_process';
-const VERSION = 4;
+const VERSION = 5;
 const PORT = +(process.env.CHAT_PORT || 8090), PUB = fileURLToPath(new URL('./public', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 // The app page may only talk to this server; remote images and frames are blocked, so replies cannot leak data through them.
@@ -35,8 +35,9 @@ const routes = {
   'POST /api/pi': b => { pi.open(b.model, b.folder).catch(e => console.error('pi:', e.message)); return { ...status(), prefs: prefs() }; },
   'POST /api/prefs': b => { if (typeof b.about === 'string') settings.set('about', b.about.slice(0, 4000)); if (typeof b.exaKey === 'string') settings.set('exaKey', b.exaKey.trim()); if (engine.MODELS[b.model]) settings.set('model', b.model); if (b.cacheGB >= 0 && b.cacheGB <= 100) settings.set('cacheGB', +b.cacheGB); if (typeof b.pictures === 'boolean') settings.set('pictures', b.pictures); if (b.clearCache) cache.clear(); return prefs(); },
   'POST /api/bibtex': b => bibtex((b.urls || []).map(String)),
+  'GET /api/custom': (_, u) => defaults(engine.MODELS[u.searchParams.get('model')] ? u.searchParams.get('model') : engine.chosen()),
   'GET /api/projects': () => projects.list().map(proj),
-  'POST /api/projects': async b => { const name = String(b.name || '').trim().slice(0, 80); if (!name) throw oops('Give the project a name'); const p = projects.save({ id: projects.get(b.id)?.id, name, instructions: String(b.instructions || '').trim().slice(0, 4000), folder: await useFolder(b.folder), docs: (b.docs || []).filter(d => docs.get(d)) }); tidyFolders(); return proj(p); },
+  'POST /api/projects': async b => { const name = String(b.name || '').trim().slice(0, 80); if (!name) throw oops('Give the project a name'); const p = projects.save({ id: projects.get(b.id)?.id, name, instructions: String(b.instructions || '').trim().slice(0, 4000), folder: await useFolder(b.folder), docs: (b.docs || []).filter(d => docs.get(d)), custom: 'custom' in b ? (b.custom?.on ? clean(b.custom) : null) : projects.get(b.id)?.custom }); tidyFolders(); return proj(p); },
   'POST /api/projects/delete': b => { projects.remove(b.id); tidyFolders(); return {}; },
   // macOS's own folder window, so that nobody has to type a path
   'POST /api/pick-folder': () => new Promise(ok => execFile('osascript', ['-e', 'tell current application to activate', '-e', 'POSIX path of (choose folder with prompt "Choose a folder")'], { timeout: 180000 }, (e, out) => ok({ folder: e ? null : out.trim().replace(/(.)\/$/, '$1') }))),
@@ -58,7 +59,7 @@ const routes = {
     if (b.redo) messages.cutFrom(id, b.redo); // write the last reply again
     else {
       const q = text || (attached.every(d => docs.get(d.id).image) ? (attached.length > 1 ? 'Describe these pictures.' : 'Describe this picture.') : 'Summarise this document.');
-      if (!id) { const p = projects.get(b.project); id = chats.create(title(text || docs.get(attached[0].id).name), { project: p?.id, folder: await useFolder('folder' in b ? b.folder : p?.folder) }); const f = chats.get(id).folder; if (f) await folders.ready(f); }
+      if (!id) { const p = projects.get(b.project); id = chats.create(title(text || docs.get(attached[0].id).name), { project: p?.id, folder: await useFolder('folder' in b ? b.folder : p?.folder), custom: clean(b.custom) }); const f = chats.get(id).folder; if (f) await folders.ready(f); }
       if (b.edit) { const first = messages.list(id)[0]; messages.cutFrom(id, b.edit); if (first?.seq === b.edit && chats.get(id).title === title(first.content)) chats.set(id, { title: title(q) }); }
       chat.addMessage(id, q, attached, model, b.web !== false, brief);
     }
@@ -68,7 +69,7 @@ const routes = {
 };
 const byChat = {
   GET: full,
-  PATCH: (id, b) => { chats.set(id, { ...(typeof b.title === 'string' && { title: title(b.title) }), ...('pinned' in b && { pinned: +!!b.pinned }), ...('project' in b && { project: projects.get(b.project)?.id ?? null }) }); return {}; },
+  PATCH: (id, b) => { if ('custom' in b && chat.getRun(id)) throw oops('Wait until the answer is finished.', 409); chats.set(id, { ...('custom' in b && { custom: clean(b.custom) }), ...(typeof b.title === 'string' && { title: title(b.title) }), ...('pinned' in b && { pinned: +!!b.pinned }), ...('project' in b && { project: projects.get(b.project)?.id ?? null }) }); return {}; },
   DELETE: id => { chat.stop(id); chats.remove(id); tidyFolders(); return {}; },
   review: (id, b) => { if (!chats.get(id)) throw oops('That chat does not exist', 404); if (!engine.MODELS[b.model]) throw oops('Unknown model'); if (b.model === messages.list(id).find(m => m.seq === +b.seq)?.meta.stats?.model) throw oops('Choose another model than the one that wrote the answer'); jobs.giveWay(); chat.reply(id, { review: true, model: b.model, seq: +b.seq, back: b.back }); return full(id); },
   stop: id => { chat.stop(id); return {}; },
