@@ -167,14 +167,15 @@ async function del(c) { if (await ask('Delete this chat?', `“${c.title}” wil
 let ft; $('#find').oninput = () => { clearTimeout(ft); ft = setTimeout(refresh, 150); };
 
 /* ---------- messages ---------- */
-let NAMES = { web_search: ['web', 'Searched the web for'], search_papers: ['find', 'Searched papers for'], open_page: ['web', 'Read'], search_documents: ['find', 'Searched your documents for'], read_document: ['doc', 'Read'], look_at_files: ['folder', 'Looked at'], run_js: ['calc', 'Ran a calculation'], run_python: ['calc', 'Ran a calculation'] };
-let DOING = { web_search: 'Searching the web for', search_papers: 'Searching papers for', open_page: 'Reading', search_documents: 'Searching your documents for', read_document: 'Reading', look_at_files: 'Looking at', run_js: 'Running a calculation', run_python: 'Running a calculation' };
+let NAMES = { web_search: ['web', 'Searched the web for'], search_papers: ['find', 'Searched papers for'], open_page: ['web', 'Read'], search_documents: ['find', 'Searched your documents for'], read_document: ['doc', 'Read'], look_at_page: ['doc', 'Looked at'], look_at_files: ['folder', 'Looked at'], run_js: ['calc', 'Ran a calculation'], run_python: ['calc', 'Ran a calculation'] };
+let DOING = { web_search: 'Searching the web for', search_papers: 'Searching papers for', open_page: 'Reading', search_documents: 'Searching your documents for', read_document: 'Reading', look_at_page: 'Looking at', look_at_files: 'Looking at', run_js: 'Running a calculation', run_python: 'Running a calculation' };
 const CALC = n => n === 'run_js' || n === 'run_python';
 function stepView(s, output) {
-  const [ic, past] = NAMES[s.name] || ['gear', s.name], a = s.args || {}, what = CALC(s.name) ? '' : s.name === 'open_page' ? (s.sources?.[0]?.title || a.url || '') : s.name === 'read_document' ? s.label || a.document || '' : s.name === 'look_at_files' ? s.label || a.file || 'the folder' : a.query || s.label || '';
-  const did = s.draft ? 'Checking the figure' : s.redrawn ? 'Drew a first version of the figure' : s.looked ? 'Ran a calculation and checked the figure' : past;
+  const [ic, past] = NAMES[s.name] || ['gear', s.name], a = s.args || {}, what = CALC(s.name) ? '' : s.name === 'open_page' ? (s.sources?.[0]?.title || a.url || '') : s.name === 'read_document' ? s.label || a.document || '' : s.name === 'look_at_page' ? s.label || `${a.document || 'the document'}, page ${a.page || 1}` : s.name === 'look_at_files' ? s.label || a.file || 'the folder' : a.query || s.label || '';
+  const did = s.draft ? 'Checking the figure' : s.redrawn ? 'Drew a first version of the figure' : s.looked && CALC(s.name) ? 'Ran a calculation and checked the figure' : past;
   const d = el('details', 'step ' + (s.state || 'done'), `<summary>${icon(ic)}<span>${s.state === 'running' ? DOING[s.name] || s.name : s.state === 'failed' ? 'Could not finish: ' + (past || '').toLowerCase() : did} <em>${esc(what)}</em></span></summary>`);
   if (s.sources?.length) { const l = el('div', 'srcs'); for (const x of s.sources) if (/^https?:/.test(x.url)) { const k = el('a', '', esc(x.title)); k.href = x.url; k.target = '_blank'; k.rel = 'noreferrer noopener'; k.title = x.url; l.append(k); } d.append(l); }
+  if (s.shot && chat) { const b = el('button', 'thumb page', `<img src="/api/chats/${encodeURIComponent(chat.id)}/page/${+s.shot}" alt="${esc(what)}">`); b.type = 'button'; b.title = 'Enlarge'; b.onclick = () => enlarge(b.firstChild.src, what); d.append(b); d.open = true; return d; }
   if (CALC(s.name) && a.code) d.append(el('pre', '', esc(a.code) + (output ? '\n\n→ ' + esc(output) : ''))); else if (output) d.append(el('pre', '', esc(output)));
   if (!s.charts?.length || s.draft) return d; const w = el('div'); w.append(d, ...s.charts.map(Rich.chart)); return w;
 }
@@ -193,7 +194,7 @@ function drawLog() {
       if (!box) log.append((box = el('article', 'reply')));
       if (m.reasoning) box.append(thinkView(m.reasoning));
       if (m.content) { const t = el('div'); box.append(t); Rich.render(t, m.content, true); if (m.meta.step) t.style.marginBottom = '10px'; }
-      for (const c of m.tool_calls || []) { const o = out[c.id]; let args = {}; try { args = JSON.parse(c.function.arguments); } catch {} box.append(stepView({ name: c.function.name, args, state: o?.meta.failed ? 'failed' : 'done', sources: o?.meta.sources, label: o?.meta.label, charts: o?.meta.charts, looked: o?.meta.looked, redrawn: o?.meta.redrawn }, o?.content)); }
+      for (const c of m.tool_calls || []) { const o = out[c.id]; let args = {}; try { args = JSON.parse(c.function.arguments); } catch {} box.append(stepView({ name: c.function.name, args, state: o?.meta.failed ? 'failed' : 'done', sources: o?.meta.sources, label: o?.meta.label, charts: o?.meta.charts, looked: o?.meta.looked, shot: o?.meta.shot, redrawn: o?.meta.redrawn }, o?.content)); }
       if (!m.meta.step) box.append(...endView(m, lastUser, i));
     }
     if (chat.summary && m.seq === chat.summary_seq) { log.querySelectorAll('.user,.reply').forEach(n => n.classList.add('old')); log.append(el('div', 'divide', 'Earlier messages summarised')); const d = el('details', '', '<summary>Show summary</summary>'), t = el('div'); d.append(t); Rich.render(t, chat.summary, true); log.append(d); box = null; }

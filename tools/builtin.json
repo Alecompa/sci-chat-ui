@@ -120,6 +120,42 @@
     }
   },
   {
+    "name": "look_at_page",
+    "description": "You can see. Shows you one page of a PDF as a picture. Use it when the text is not enough: for what a figure or plot shows, or a table or equation whose text came out scrambled. Not for plain text.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "string",
+          "description": "Document name"
+        },
+        "page": {
+          "type": "integer",
+          "description": "Page number"
+        },
+        "part": {
+          "type": "string",
+          "enum": [
+            "top",
+            "middle",
+            "bottom",
+            "left",
+            "right",
+            "top left",
+            "top right",
+            "bottom left",
+            "bottom right"
+          ],
+          "description": "Only this part, larger, for small labels. Leave it out for the whole page"
+        }
+      },
+      "required": [
+        "document",
+        "page"
+      ]
+    }
+  },
+  {
     "name": "look_at_files",
     "description": "See what a file of the user's folder holds: columns, ranges, comments and first rows of a table, trees and histograms of a ROOT file, the start of a document. A pattern lists files.",
     "parameters": {

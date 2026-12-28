@@ -11,6 +11,10 @@ export const answer = (msgs, tools, body = {}) => {
     const t = msgs.slice(msgs.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool'), saw = t.map(m => (Array.isArray(m.content) ? m.content.length - 1 : 0)).join(), code = "plt.plot([1, 2, 4]); plt.title('A')";
     if (t.length < 2) return { tool: ['run_python', { code, look: !t.length, ...(t.length && { replace: true }) }] }; return { text: `saw ${saw}; ${Array.isArray(t[0].content) ? t[0].content.at(-1).text : t[0].content}` };
   }
+  const look = u.match(/^PAGE (MANY|(\S+) (\d+)(?: (top\S*|left|right|bottom\S*))?)$/m); if (look) { // PAGE [document] page [part]; PAGE MANY keeps looking until it is told to stop
+    const t = msgs.slice(msgs.findLastIndex(m => m.role === 'user')).filter(m => m.role === 'tool'), last = t.at(-1)?.content, said = Array.isArray(last) ? `${last.length - 1} page seen; ${last.at(-1).text}` : last, [, all, doc, n, part] = look;
+    if (all === 'MANY' ? !/enough pages/.test(said || '') : !t.length) return { tool: ['look_at_page', doc ? { document: doc, page: +n, ...(part && { part }) } : { document: 'pdf', page: t.length ? 2 : 1, part: ['', 'top', 'left', 'right', 'bottom'][t.length] }] }; return { text: `${t.length} looks. ${said}` };
+  }
   if (/^NAP/.test(u) && last.role !== 'tool') return { tool: ['run_python', { code: 'import time; time.sleep(1.2); print(5)' }] };
   if (/^PAST/.test(u)) return { text: msgs.filter(m => m.role === 'assistant').map(m => m.content + (m.reasoning_content ? ' THOUGHT' : '')).join(' | ') };
   if (/^EYES/.test(u)) return { text: Object.keys(tools.find(t => t.function.name === 'run_python').function.parameters.properties).join() };

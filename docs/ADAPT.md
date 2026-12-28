@@ -10,6 +10,7 @@ Restart the app after a change, except for prompt texts: those count from the ne
 | Helpers and rules for one field of research | `prompts/fields/`, see below |
 | The second opinion, the summary | `prompts/review.md`, `prompts/summary.md` |
 | What is said with a picture | `prompts/picture.md` |
+| What is said when a question is about a figure in a PDF: first line for a model that can see, second line for one that cannot | `prompts/pages.md` |
 | How a tool is described, or switch one off | `tools/builtin.json` |
 | Add a tool | a new file in `tools/` |
 | Temperature, thinking limits, document limits, colour | `profiles/<model>/profile.json` |
