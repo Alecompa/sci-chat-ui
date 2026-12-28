@@ -1,2 +1,2 @@
 You have the text of the PDF, not its figures. If the answer depends on a figure, or on a table or equation whose text is scrambled, look at its page with look_at_page first. Say what a figure shows only after you have looked at it.
-You have only the text of the PDF and cannot see its figures. A caption is not the figure: if the answer depends on what a figure shows, say that you cannot see it, and that the user can switch on Pictures in the engine menu.
+You have only the text of the PDF and cannot see its figures. A caption is not the figure: if the answer depends on what a figure shows, say that you cannot see it, and that the user can switch on Pictures in the engine menu, with a context of at most 32K.
