@@ -266,11 +266,11 @@ function hello(log) {
 function follow(id) {
   stream?.close(); const box = el('article', 'reply'); $('#log').append(box); const title = el('p', 'note'); title.hidden = true; box.append(title); const parts = { steps: el('div'), think: null, text: el('div'), phase: el('div', 'phase') }; box.append(parts.steps, parts.text, parts.phase);
   live = { id, content: '', reasoning: '', steps: [], stats: {}, phase: 'waiting', t: Date.now() }; let queued = false, clock;
-  const L = live, near = () => { const s = $('#scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 90; };
-  const paint = () => { queued = false; if (live !== L) return; const stick = near();
-    if (L.reasoning) { if (!parts.think) { parts.think = thinkView('', false); box.insertBefore(parts.think, parts.text); } const b = parts.think.lastChild; b.textContent = L.reasoning; if (!L.content) b.scrollTop = 1e6; parts.think.querySelector('span').textContent = L.content ? 'Thinking' : 'Thinking…'; } else if (parts.think) { parts.think.remove(); parts.think = null; }
+  const L = live;
+  const paint = () => { queued = false; if (live !== L) return;
+    if (L.reasoning) { if (!parts.think) { parts.think = thinkView('', false); box.insertBefore(parts.think, parts.text); } const b = parts.think.lastChild, low = b.scrollHeight - b.scrollTop - b.clientHeight < 24; b.textContent = L.reasoning; if (!L.content && low) b.scrollTop = 1e6; parts.think.querySelector('span').textContent = L.content ? 'Thinking' : 'Thinking…'; } else if (parts.think) { parts.think.remove(); parts.think = null; }
     if (L.kind === 'summary') { parts.text.textContent = ''; } else Rich.render(parts.text, L.content, false);
-    phase(); if (stick) toEnd(); };
+    phase(); keepUp(); };
   const later = () => { if (!queued) { queued = true; setTimeout(() => requestAnimationFrame(paint), 40); if (document.hidden) setTimeout(paint, 60); } };
   // The spinner and bar are created once and only shown or hidden, so the animation never restarts while text streams in.
   parts.phase.innerHTML = '<i class="spin"></i><span class="track"><i></i></span><span></span>'; const [spin, track, label] = parts.phase.children;
@@ -281,12 +281,17 @@ function follow(id) {
     else if (L.phase === 'tools') t = 'Working';
     else if (L.phase === 'writing') t = L.kind === 'summary' ? 'Summarising the chat' : `${s.rate ? s.rate.toFixed(0) + ' tokens/s, ' : ''}${num(s.out || 0)} tokens, ${dur(Date.now() - L.t)}`;
     parts.phase.hidden = !t; spin.hidden = bar != null; track.hidden = bar == null; if (bar != null) track.firstChild.style.width = bar + '%'; if (label.textContent !== t) label.textContent = t; };
-  const steps = () => { const open = new Set([...parts.steps.querySelectorAll('details')].map((d, i) => (d.open ? i : -1))); parts.steps.innerHTML = ''; for (const s of L.steps) { if (s.role === 'user') { const u = el('div', 'user'), b = el('div', 'bubble'); b.textContent = s.content; u.append(b); parts.steps.append(u); continue; } if (s.reasoning) parts.steps.append(thinkView(s.reasoning)); if (s.content) { const t = el('div'); parts.steps.append(t); Rich.render(t, s.content, true); t.style.marginBottom = '10px'; } for (const x of s.steps) parts.steps.append(stepView(x)); } parts.steps.querySelectorAll('details').forEach((d, i) => (d.open = open.has(i))); };
+  // What has not changed stays as it is: figures do not load again and the page does not jump.
+  const steps = () => { const want = L.steps.flatMap(s => (s.role === 'user' ? [['user', s.content]] : [...(s.reasoning ? [['think', s.reasoning]] : []), ...(s.content ? [['text', s.content]] : []), ...s.steps.map(x => ['step', x])])), at = parts.steps;
+    want.forEach(([kind, x], i) => { const key = kind + JSON.stringify(x), old = at.children[i]; if (old?._key === key) return; let n;
+      if (kind === 'user') { n = el('div', 'user'); const b = el('div', 'bubble'); b.textContent = x; n.append(b); } else if (kind === 'think') n = thinkView(x); else if (kind === 'text') { n = el('div'); n.style.marginBottom = '10px'; } else n = stepView(x);
+      n._key = key; const was = old?.matches('details') ? old : old?.querySelector('details'), now = n.matches('details') ? n : n.querySelector('details'); if (was?.open && now) now.open = true; if (old) old.replaceWith(n); else at.append(n); if (kind === 'text') Rich.render(n, x, true); });
+    while (at.children.length > want.length) at.lastChild.remove(); };
   stream = new EventSource(`/api/chats/${id}/events`); const on = (t, f) => stream.addEventListener(t, e => { if (live === L) f(JSON.parse(e.data)); });
   on('snapshot', v => { Object.assign(L, v); if (L.kind === 'review') { title.hidden = false; title.textContent = `Second opinion from ${S.models[L.by]?.name || 'the other model'}`; } steps(); paint(); drawNotes(); }); on('phase', v => { Object.assign(L, v); if (v.phase !== 'reading') L.progress = null; if (v.phase === 'tools') { L.content = L.reasoning = ''; } later(); });
-  on('progress', v => { L.progress = v; later(); }); on('stats', v => { L.stats = v; drawContext(); }); on('delta', v => { L[v.k] += v.s; later(); }); on('steps', v => { const stick = near(); L.steps = v; steps(); if (stick) toEnd(); }); on('problem', v => { L.problem = v.message; });
+  on('progress', v => { L.progress = v; later(); }); on('stats', v => { L.stats = v; drawContext(); }); on('delta', v => { L[v.k] += v.s; later(); }); on('steps', v => { L.steps = v; steps(); keepUp(); }); on('problem', v => { L.problem = v.message; });
   on('clear', () => { L.content = L.reasoning = ''; paint(); }); on('notes', v => { L.notes = v; drawNotes(); }); on('unsent', v => { box$().value = [...v, box$().value].filter(Boolean).join('\n\n'); grow(); });
-  const end = async () => { clearInterval(clock); stream?.close(); stream = null; const s = $('#scroll'), stick = near(), top = s.scrollTop; live = null; drawNotes(); const c = await api('/chats/' + id).catch(() => null); drawSend(); if (chat?.id !== id || !c) return; chat = c; settle(box); if (stick) toEnd(); else s.scrollTop = top; drawContext(); warnFull(); if (L.problem) notice(L.problem); refresh(); };
+  const end = async () => { clearInterval(clock); stream?.close(); stream = null; live = null; drawNotes(); const c = await api('/chats/' + id).catch(() => null); drawSend(); if (chat?.id !== id || !c) return; const top = $('#scroll').scrollTop; chat = c; settle(box); if (follows) { calm = Date.now() + 3000; keepUp(); } else $('#scroll').scrollTop = top; drawEnd(); drawContext(); warnFull(); if (L.problem) notice(L.problem); refresh(); };
   on('done', end); on('idle', end); stream.onerror = () => { if (live === L) { stream?.close(); setTimeout(() => live === L && (live = null, box.remove(), openChat(id)), 1500); } };
   clock = setInterval(() => (live === L ? phase() : clearInterval(clock)), 500); drawSend(); phase(); toEnd();
 }
@@ -298,8 +303,17 @@ function settle(box) {
   const outs = chat.messages.filter(x => x.role === 'tool' && x.seq > user.seq); box.querySelectorAll('.step').forEach((d, i) => { const o = outs[i]; if (o && !d.querySelector('pre')) d.append(el('pre', '', esc(o.content))); else if (o) d.querySelector('pre').textContent += '\n\n→ ' + o.content; });
   box.append(...endView(m, user)); $('#title').textContent = chat.title;
 }
-const toEnd = () => { const s = $('#scroll'); s.scrollTop = s.scrollHeight; };
-$('#scroll').onscroll = () => { const s = $('#scroll'); $('#bottom').hidden = s.scrollHeight - s.scrollTop - s.clientHeight < 200; }; $('#bottom').onclick = toEnd;
+// The page follows an answer while it is written, until the user scrolls up, however little. Back at the bottom, it follows again.
+let follows = true, calm = 0, gliding = 0, topWas = 0, highWas = 0; const pane = $('#scroll'), below = () => pane.scrollHeight - pane.scrollTop - pane.clientHeight, still = matchMedia('(prefers-reduced-motion: reduce)');
+const drawEnd = () => { $('#bottom').hidden = below() < (live && !follows ? 40 : 200); };
+const toEnd = () => { follows = true; calm = Date.now() + 3000; pane.scrollTop = pane.scrollHeight; };
+const glide = () => { gliding = 0; const d = below(); if (!follows || d < 1) return; if (still.matches || document.hidden || d > pane.clientHeight) { pane.scrollTop = pane.scrollHeight; return; } pane.scrollTop += Math.max(1, d * 0.3); gliding = requestAnimationFrame(glide); };
+const keepUp = () => { if (!follows || !(live || Date.now() < calm)) return; if (document.hidden) pane.scrollTop = pane.scrollHeight; else if (!gliding) gliding = requestAnimationFrame(glide); };
+const letGo = () => { follows = false; calm = 0; drawEnd(); };
+pane.addEventListener('scroll', () => { const top = pane.scrollTop, high = pane.scrollHeight; if (top < topWas - 0.5 && high >= highWas && below() > 1) follows = false; else if (top > topWas && below() < 24) follows = true; topWas = top; highWas = high; drawEnd(); }, { passive: true });
+pane.addEventListener('wheel', e => { if (e.deltaY < 0 && pane.scrollTop > 0 && !e.ctrlKey) letGo(); }, { passive: true }); pane.addEventListener('pointerdown', () => (calm = 0), { passive: true });
+new ResizeObserver(() => { keepUp(); drawEnd(); }).observe($('#log')); // figures and snippets that get their height later
+$('#bottom').onclick = toEnd;
 function warnFull() { const c = parts(); if (c.used / c.cap > 0.8) notice(`Context ${Math.round((100 * c.used) / c.cap)}% full.`, 'Summarise chat', summarise); }
 
 /* ---------- composer ---------- */

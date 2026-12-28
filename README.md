@@ -163,7 +163,7 @@ Chats, documents and settings are in `data/`, which Git ignores. Copy that folde
 | `lib/custom.mjs` | Advanced mode: own prompt, tools and sampling for a chat or project |
 | `lib/check.mjs` | Compares numbers and links, without a model |
 | `lib/jobs.mjs`, `pi.mjs`, `store.mjs` | The queue, the Open pi button, the database |
-| `public/` | The page. `rich.js` draws Markdown, maths and charts; `phys.js` holds units and constants |
+| `public/` | The page. `rich.js` draws Markdown, maths and charts; `draw.js` gives live snippets 3D views, sketches and diagrams; `phys.js` holds units and constants |
 
 There is nothing to build, and no packages to install for the app itself.
 

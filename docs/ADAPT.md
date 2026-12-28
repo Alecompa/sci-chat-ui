@@ -6,7 +6,7 @@ Restart the app after a change, except for prompt texts: those count from the ne
 |---|---|
 | What every model is told | `prompts/system.md` |
 | What one model is told on top of that | `profiles/<model>/prompt.md` |
-| Rules added only for some tasks | `prompts/rewrite.md`, `translate.md`, `shorten.md`, `list.md`, `snippet.md` |
+| Rules added only for some tasks | `prompts/rewrite.md`, `translate.md`, `shorten.md`, `list.md`, `snippet.md`, `explain.md`, `repair.md` |
 | Helpers and rules for one field of research | `prompts/fields/`, see below |
 | The second opinion, the summary | `prompts/review.md`, `prompts/summary.md` |
 | What is said with a picture | `prompts/picture.md` |
@@ -32,7 +32,7 @@ When: gamow, thermonuclear, kT, GK, MK, /a pattern/
 
 The first line lists the words. A word with a capital letter has to match exactly, so MK does not match mK; other words match in any case. Text between slashes is a regular expression. Files that begin with `_` are ignored. Delete the file if you do not need it.
 
-A line such as "Give concentrations in mM and temperatures in °C" is enough for many fields. Functions go into `lib/py/run.py` (Python) and `public/rich.js` (live snippets), units and constants into `public/phys.js`, which both use. Say how many functions there are: told only that some are "built in", Qwen4 spent a call looking for more.
+A line such as "Give concentrations in mM and temperatures in °C" is enough for many fields. Functions go into `lib/py/run.py` (Python) and `public/rich.js` or `public/draw.js` (live snippets), units and constants into `public/phys.js`, which both use. Say how many functions there are: told only that some are "built in", Qwen4 spent a call looking for more.
 
 ## Add a model on llama.cpp
 

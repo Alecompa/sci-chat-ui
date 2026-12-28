@@ -1,0 +1,1 @@
+If a picture explains this better than words (something with a shape, a motion, a process, or a quantity that depends on another), explain in a few sentences and add one live snippet that shows the idea. Otherwise answer in words only.

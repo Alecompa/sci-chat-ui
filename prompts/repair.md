@@ -1,0 +1,1 @@
+If this is about the live snippet you wrote before: you cannot see it, so do not guess and do not blame the chat. Put the start values of the controls into each formula, write down the numbers, and compare them with a case you know. Correct the formula itself; never clamp or hide a wrong value. Say in one sentence what was wrong, then send the whole corrected snippet.
